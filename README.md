@@ -60,4 +60,4 @@ The API health check is `GET /health` (includes the database).
 
 ## CI/CD
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and pull request: backend build + tests, frontend lint, format check, type-check and build. Pushes to `main` additionally build multi-arch images and publish them to GHCR as `ghcr.io/<owner>/tandem-api` and `ghcr.io/<owner>/tandem-web` (`latest` and `sha-<commit>` tags).
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on every push and pull request: backend build + tests, frontend lint, format check, type-check and build. Pushes to `master` additionally build multi-arch images and publish them to GHCR as `ghcr.io/<owner>/tandem-api` and `ghcr.io/<owner>/tandem-web` (`latest` and `sha-<commit>` tags).

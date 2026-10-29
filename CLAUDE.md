@@ -50,4 +50,5 @@ The design-time factory needs no running database. Migrations are applied on API
 - Database naming is snake_case (EFCore.NamingConventions). Time is `DateTimeOffset` UTC via the injected `TimeProvider`.
 - Frontend: all calls go through `src/api` (relative `/api`, cookies, no CORS). Markdown is rendered only via `MarkdownView` (DOMPurify). Tailwind utilities with `dark:` variants; shared classes (`btn-primary`, `input`, `card`, ...) are `@utility` definitions in `src/assets/main.css`.
 - Config only via environment / `.env` (see `.env.example`); never commit `.env`.
+- Default branch: `master` (image publishing runs on pushes to it).
 - Commits: Conventional Commits (`feat(api): ...`, `fix(web): ...`, `chore: ...`). CI must be green: backend build + test, frontend lint + format check + type-check + build.
