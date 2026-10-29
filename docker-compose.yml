@@ -1,0 +1,58 @@
+name: tandem
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: ${IMAGE_PREFIX:-ghcr.io/kovacspatrik2003}/tandem-api:${IMAGE_TAG:-latest}
+    build:
+      context: ./backend
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      APPLY_MIGRATIONS: ${APPLY_MIGRATIONS:-true}
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Seed__Users__0__Email: ${TANDEM_USER1_EMAIL:-}
+      Seed__Users__0__Password: ${TANDEM_USER1_PASSWORD:-}
+      Seed__Users__0__DisplayName: ${TANDEM_USER1_NAME:-}
+      Seed__Users__1__Email: ${TANDEM_USER2_EMAIL:-}
+      Seed__Users__1__Password: ${TANDEM_USER2_PASSWORD:-}
+      Seed__Users__1__DisplayName: ${TANDEM_USER2_NAME:-}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  web:
+    image: ${IMAGE_PREFIX:-ghcr.io/kovacspatrik2003}/tandem-web:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+
+volumes:
+  db-data:

@@ -1,0 +1,41 @@
+# Local development: picked up automatically by `docker compose up`.
+# Runs the API under `dotnet watch` and the frontend on the Vite dev server, both with the
+# source bind-mounted, and publishes the db/api ports for local tools.
+# To run the production images instead: `docker compose -f docker-compose.yml up --build`.
+
+services:
+  db:
+    ports:
+      - "${DB_PORT:-5432}:5432"
+
+  api:
+    image: tandem-api:dev
+    build:
+      target: dev
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+    volumes:
+      - ./backend:/src
+      # Keep container build output away from the host's bin/obj folders.
+      - /src/src/Tandem.Api/bin
+      - /src/src/Tandem.Api/obj
+      - /src/src/Tandem.Domain/bin
+      - /src/src/Tandem.Domain/obj
+      - /src/src/Tandem.Infrastructure/bin
+      - /src/src/Tandem.Infrastructure/obj
+    ports:
+      - "${API_PORT:-5098}:8080"
+    healthcheck:
+      start_period: 120s
+
+  web:
+    image: tandem-web:dev
+    build:
+      target: dev
+    environment:
+      API_PROXY_TARGET: http://api:8080
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports: !override
+      - "${WEB_PORT:-8080}:5173"

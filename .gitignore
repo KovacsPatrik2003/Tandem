@@ -1,0 +1,17 @@
+# Environment
+.env
+!.env.example
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+
+# Node
+node_modules/
+
+# IDE / OS
+.idea/
+.vs/
+.DS_Store
