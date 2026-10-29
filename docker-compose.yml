@@ -28,7 +28,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       APPLY_MIGRATIONS: ${APPLY_MIGRATIONS:-true}
-      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable
       Seed__Users__0__Email: ${TANDEM_USER1_EMAIL:-}
       Seed__Users__0__Password: ${TANDEM_USER1_PASSWORD:-}
       Seed__Users__0__DisplayName: ${TANDEM_USER1_NAME:-}

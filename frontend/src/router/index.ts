@@ -15,6 +15,35 @@ const router = createRouter({
       name: 'projects',
       component: () => import('@/views/ProjectsView.vue'),
     },
+    {
+      path: '/p/:projectKey',
+      component: () => import('@/views/ProjectLayout.vue'),
+      props: true,
+      children: [
+        { path: '', redirect: { name: 'board' } },
+        {
+          path: 'board',
+          name: 'board',
+          component: () => import('@/views/BoardView.vue'),
+          props: true,
+        },
+        {
+          path: 'backlog',
+          name: 'backlog',
+          component: () => import('@/views/BacklogView.vue'),
+          props: true,
+        },
+        {
+          path: 'issues/:number(\\d+)',
+          name: 'issue',
+          component: () => import('@/views/IssueDetailView.vue'),
+          props: (route) => ({
+            projectKey: route.params.projectKey,
+            number: Number(route.params.number),
+          }),
+        },
+      ],
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
