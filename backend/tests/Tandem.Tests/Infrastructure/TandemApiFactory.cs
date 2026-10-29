@@ -42,6 +42,9 @@ public sealed class TandemApiFactory : WebApplicationFactory<Program>, IAsyncLif
         response.EnsureSuccessStatusCode();
         return client;
     }
+
+    /// <summary>Tests share one database, so every test works in its own project.</summary>
+    public static string UniqueProjectKey() => "P" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 }
 
 [CollectionDefinition(Name)]

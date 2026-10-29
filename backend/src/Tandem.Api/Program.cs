@@ -6,6 +6,11 @@ using Serilog;
 using Serilog.Events;
 using Tandem.Api.Common;
 using Tandem.Api.Features.Auth;
+using Tandem.Api.Features.Comments;
+using Tandem.Api.Features.Issues;
+using Tandem.Api.Features.Labels;
+using Tandem.Api.Features.Projects;
+using Tandem.Api.Features.Users;
 using Tandem.Infrastructure;
 using Tandem.Infrastructure.Seeding;
 
@@ -43,6 +48,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 builder.Services.AddAuthorization();
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -83,6 +89,11 @@ app.MapHealthChecks("/health");
 
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapAuthEndpoints();
+api.MapUserEndpoints();
+api.MapProjectEndpoints();
+api.MapLabelEndpoints();
+api.MapIssueEndpoints();
+api.MapCommentEndpoints();
 
 app.Run();
 

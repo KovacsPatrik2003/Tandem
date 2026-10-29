@@ -26,13 +26,15 @@ public class TandemDbContext(DbContextOptions<TandemDbContext> options)
         if (Database.CurrentTransaction is null)
             throw new InvalidOperationException("Issue numbers must be allocated inside a transaction.");
 
-        return await Database
+        // UPDATE ... RETURNING is not composable, so materialize before taking the single row.
+        var numbers = await Database
             .SqlQuery<int>($"""
                 UPDATE projects SET next_issue_number = next_issue_number + 1
                 WHERE id = {projectId}
                 RETURNING next_issue_number - 1 AS "Value"
                 """)
-            .SingleAsync(ct);
+            .ToListAsync(ct);
+        return numbers.Single();
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
