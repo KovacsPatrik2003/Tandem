@@ -34,7 +34,13 @@ async function logout() {
         >
           {{ theme === 'dark' ? '☀' : '☾' }}
         </button>
-        <span class="text-sm text-slate-500 dark:text-slate-400">{{ auth.user?.displayName }}</span>
+        <RouterLink
+          :to="{ name: 'account' }"
+          class="text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+          title="Change password"
+        >
+          {{ auth.user?.displayName }}
+        </RouterLink>
         <button class="btn-secondary" @click="logout">Log out</button>
       </div>
     </header>

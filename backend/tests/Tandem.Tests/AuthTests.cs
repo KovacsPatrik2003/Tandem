@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Tandem.Api.Features.Auth;
+using Tandem.Domain;
 using Tandem.Tests.Infrastructure;
 
 namespace Tandem.Tests;
@@ -62,11 +65,66 @@ public sealed class AuthTests(TandemApiFactory factory)
     }
 
     [Fact]
+    public async Task Change_password_replaces_the_old_password_and_keeps_the_session()
+    {
+        // Own user, so the shared seed users keep their password for the other tests.
+        var email = await CreateUserAsync();
+        var client = await factory.CreateAuthenticatedClientAsync(email);
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password",
+            new { currentPassword = TandemApiFactory.Password, newPassword = "New-Password-2" });
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        (await client.GetAsync("/api/auth/me")).EnsureSuccessStatusCode();
+        var oldLogin = await factory.CreateClient().PostAsJsonAsync("/api/auth/login",
+            new { email, password = TandemApiFactory.Password });
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        var newLogin = await factory.CreateClient().PostAsJsonAsync("/api/auth/login",
+            new { email, password = "New-Password-2" });
+        newLogin.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task Change_password_with_wrong_current_password_returns_validation_problem()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync(await CreateUserAsync());
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password",
+            new { currentPassword = "Wrong-Password-1", newPassword = "New-Password-2" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Change_password_with_weak_new_password_returns_validation_problem()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync(await CreateUserAsync());
+
+        var response = await client.PostAsJsonAsync("/api/auth/change-password",
+            new { currentPassword = TandemApiFactory.Password, newPassword = "short" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Health_endpoint_reports_healthy()
     {
         var response = await factory.CreateClient().GetAsync("/health");
 
         response.EnsureSuccessStatusCode();
         Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task<string> CreateUserAsync()
+    {
+        var email = $"user-{Guid.NewGuid():N}@test.local";
+        using var scope = factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var result = await userManager.CreateAsync(
+            new User { UserName = email, Email = email, EmailConfirmed = true, DisplayName = email },
+            TandemApiFactory.Password);
+        Assert.True(result.Succeeded);
+        return email;
     }
 }

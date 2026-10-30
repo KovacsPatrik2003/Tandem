@@ -22,6 +22,8 @@ export const authApi = {
     http.post<CurrentUser>('/auth/login', { email, password }),
   logout: () => http.post<void>('/auth/logout'),
   me: () => http.get<CurrentUser>('/auth/me'),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    http.post<void>('/auth/change-password', { currentPassword, newPassword }),
 }
 
 export const usersApi = {

@@ -10,12 +10,24 @@ public sealed record LoginRequest(string Email, string Password);
 
 public sealed record CurrentUserDto(Guid Id, string Email, string DisplayName);
 
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
 public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
 {
     public LoginRequestValidator()
     {
         RuleFor(r => r.Email).NotEmpty().EmailAddress();
         RuleFor(r => r.Password).NotEmpty();
+    }
+}
+
+public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePasswordRequest>
+{
+    public ChangePasswordRequestValidator()
+    {
+        RuleFor(r => r.CurrentPassword).NotEmpty();
+        RuleFor(r => r.NewPassword).NotEmpty().MaximumLength(128)
+            .NotEqual(r => r.CurrentPassword).WithMessage("The new password must differ from the current one.");
     }
 }
 
@@ -28,6 +40,7 @@ public static class AuthEndpoints
         group.MapPost("/login", Login).AllowAnonymous().Validate<LoginRequest>();
         group.MapPost("/logout", Logout);
         group.MapGet("/me", Me);
+        group.MapPost("/change-password", ChangePassword).Validate<ChangePasswordRequest>();
     }
 
     private static async Task<IResult> Login(
@@ -56,6 +69,31 @@ public static class AuthEndpoints
     {
         var user = await userManager.FindByIdAsync(principal.GetUserId().ToString());
         return user is null ? Results.Unauthorized() : Results.Ok(ToDto(user));
+    }
+
+    private static async Task<IResult> ChangePassword(
+        ChangePasswordRequest request, ClaimsPrincipal principal,
+        UserManager<User> userManager, SignInManager<User> signInManager)
+    {
+        var user = await userManager.FindByIdAsync(principal.GetUserId().ToString());
+        if (user is null)
+            return Results.Unauthorized();
+
+        var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            // A wrong current password is a validation error, not a 401: the session itself is valid.
+            return result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch))
+                ? Problems.Invalid("currentPassword", "The current password is incorrect.")
+                : Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["newPassword"] = result.Errors.Select(e => e.Description).ToArray(),
+                });
+        }
+
+        // The security stamp changed; reissue the cookie so this session stays valid.
+        await signInManager.RefreshSignInAsync(user);
+        return Results.NoContent();
     }
 
     private static IResult InvalidCredentials() =>

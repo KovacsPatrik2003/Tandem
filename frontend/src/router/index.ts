@@ -16,6 +16,11 @@ const router = createRouter({
       component: () => import('@/views/ProjectsView.vue'),
     },
     {
+      path: '/account',
+      name: 'account',
+      component: () => import('@/views/AccountView.vue'),
+    },
+    {
       path: '/p/:projectKey',
       component: () => import('@/views/ProjectLayout.vue'),
       props: true,
