@@ -152,10 +152,7 @@ function describeValue(field: string, value: string | null) {
     <div class="min-w-0 space-y-6">
       <div class="space-y-2">
         <div class="flex items-center gap-2 text-sm text-slate-500">
-          <RouterLink
-            :to="{ name: 'board', params: { projectKey: issue.projectKey } }"
-            class="hover:underline"
-          >
+          <RouterLink :to="{ name: 'board' }" class="hover:underline">
             {{ store.project?.name }}
           </RouterLink>
           <span>/</span>

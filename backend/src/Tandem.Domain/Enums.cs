@@ -7,13 +7,13 @@ public enum IssueType
     Story,
 }
 
-/// <summary>Board columns, in display order.</summary>
+/// <summary>Workflow statuses, in display order.</summary>
 public enum IssueStatus
 {
     Backlog,
     Todo,
     InProgress,
-    Review,
+    CodeReview,
     Done,
 }
 
@@ -23,4 +23,12 @@ public enum IssuePriority
     Medium,
     High,
     Critical,
+}
+
+/// <summary>A user's default theme; <c>System</c> follows the operating system.</summary>
+public enum ThemePreference
+{
+    System,
+    Light,
+    Dark,
 }

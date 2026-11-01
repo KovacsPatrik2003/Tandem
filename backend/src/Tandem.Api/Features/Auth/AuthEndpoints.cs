@@ -8,9 +8,11 @@ namespace Tandem.Api.Features.Auth;
 
 public sealed record LoginRequest(string Email, string Password);
 
-public sealed record CurrentUserDto(Guid Id, string Email, string DisplayName);
+public sealed record CurrentUserDto(Guid Id, string Email, string DisplayName, ThemePreference Theme);
 
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
+public sealed record UpdatePreferencesRequest(ThemePreference Theme);
 
 public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
 {
@@ -31,6 +33,14 @@ public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePas
     }
 }
 
+public sealed class UpdatePreferencesRequestValidator : AbstractValidator<UpdatePreferencesRequest>
+{
+    public UpdatePreferencesRequestValidator()
+    {
+        RuleFor(r => r.Theme).IsInEnum();
+    }
+}
+
 public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this RouteGroupBuilder api)
@@ -41,6 +51,7 @@ public static class AuthEndpoints
         group.MapPost("/logout", Logout);
         group.MapGet("/me", Me);
         group.MapPost("/change-password", ChangePassword).Validate<ChangePasswordRequest>();
+        group.MapPut("/preferences", UpdatePreferences).Validate<UpdatePreferencesRequest>();
     }
 
     private static async Task<IResult> Login(
@@ -96,8 +107,24 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
+    private static async Task<IResult> UpdatePreferences(
+        UpdatePreferencesRequest request, ClaimsPrincipal principal, UserManager<User> userManager)
+    {
+        var user = await userManager.FindByIdAsync(principal.GetUserId().ToString());
+        if (user is null)
+            return Results.Unauthorized();
+
+        user.Theme = request.Theme;
+        var result = await userManager.UpdateAsync(user);
+        if (!result.Succeeded)
+            throw new InvalidOperationException(
+                $"Saving preferences failed: {string.Join("; ", result.Errors.Select(e => e.Description))}");
+
+        return Results.Ok(ToDto(user));
+    }
+
     private static IResult InvalidCredentials() =>
         Results.Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Invalid email or password.");
 
-    private static CurrentUserDto ToDto(User user) => new(user.Id, user.Email!, user.DisplayName);
+    private static CurrentUserDto ToDto(User user) => new(user.Id, user.Email!, user.DisplayName, user.Theme);
 }

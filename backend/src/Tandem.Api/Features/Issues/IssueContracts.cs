@@ -9,6 +9,7 @@ public sealed record IssueSummaryDto(
     int Id,
     string Key,
     int Number,
+    string ProjectKey,
     string Title,
     IssueType Type,
     IssueStatus Status,
@@ -44,13 +45,17 @@ public sealed record IssueHistoryDto(
 /// <summary>Backlog/board filters; all optional and combined with AND.</summary>
 /// <param name="Assignee">A user id, or <c>none</c> for unassigned issues.</param>
 /// <param name="Q">Free text matched against the issue number, title and description.</param>
+/// <param name="HideOldDone">
+/// Leaves out Done issues completed more than <see cref="BoardColumn.DoneRetention"/> ago, as the board does.
+/// </param>
 public sealed record IssueFilter(
     IssueStatus? Status,
     IssueType? Type,
     IssuePriority? Priority,
     string? Assignee,
     int? LabelId,
-    string? Q);
+    string? Q,
+    bool? HideOldDone);
 
 public sealed record CreateIssueRequest(
     string Title,

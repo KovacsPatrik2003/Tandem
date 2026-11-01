@@ -10,8 +10,19 @@ const router = createRouter({
       component: () => import('@/views/LoginView.vue'),
       meta: { public: true },
     },
+    { path: '/', redirect: { name: 'board' } },
     {
-      path: '/',
+      path: '/board',
+      name: 'board',
+      component: () => import('@/views/BoardView.vue'),
+    },
+    {
+      path: '/backlog',
+      name: 'backlog',
+      component: () => import('@/views/BacklogView.vue'),
+    },
+    {
+      path: '/projects',
       name: 'projects',
       component: () => import('@/views/ProjectsView.vue'),
     },
@@ -26,18 +37,6 @@ const router = createRouter({
       props: true,
       children: [
         { path: '', redirect: { name: 'board' } },
-        {
-          path: 'board',
-          name: 'board',
-          component: () => import('@/views/BoardView.vue'),
-          props: true,
-        },
-        {
-          path: 'backlog',
-          name: 'backlog',
-          component: () => import('@/views/BacklogView.vue'),
-          props: true,
-        },
         {
           path: 'issues/:number(\\d+)',
           name: 'issue',
@@ -60,7 +59,7 @@ router.beforeEach(async (to) => {
   if (!to.meta.public && !auth.isAuthenticated) {
     return { name: 'login', query: to.fullPath === '/' ? undefined : { redirect: to.fullPath } }
   }
-  if (to.name === 'login' && auth.isAuthenticated) return { name: 'projects' }
+  if (to.name === 'login' && auth.isAuthenticated) return { name: 'board' }
 })
 
 export default router

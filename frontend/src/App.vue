@@ -1,11 +1,22 @@
 <script setup lang="ts">
+import { watch } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTheme } from '@/composables/useTheme'
+import AppSidebar from '@/components/AppSidebar.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
-const { theme, toggle } = useTheme()
+const { theme, applyDefault, toggle } = useTheme()
+
+// The account's default theme wins on every session load, login and settings change.
+watch(
+  () => auth.user,
+  (user) => {
+    if (user) applyDefault(user.theme)
+  },
+  { immediate: true },
+)
 
 async function logout() {
   await auth.logout()
@@ -22,30 +33,50 @@ async function logout() {
       <div class="flex h-12 items-center gap-4 px-4">
         <RouterLink
           to="/"
-          class="font-semibold tracking-tight text-indigo-600 dark:text-indigo-400"
+          class="text-xl font-semibold tracking-tight text-indigo-600 dark:text-indigo-400"
         >
           Tandem
         </RouterLink>
         <div class="flex-1" />
-        <button
-          class="btn-secondary px-2"
-          :title="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
-          @click="toggle"
-        >
-          {{ theme === 'dark' ? '☀' : '☾' }}
-        </button>
         <RouterLink
           :to="{ name: 'account' }"
           class="text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
-          title="Change password"
+          title="Account settings"
         >
           {{ auth.user?.displayName }}
         </RouterLink>
+        <button
+          class="btn-secondary px-2"
+          :title="`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode until reload (default: Account settings)`"
+          @click="toggle"
+        >
+          <svg
+            class="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <template v-if="theme === 'dark'">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+              />
+            </template>
+            <path v-else d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z" />
+          </svg>
+        </button>
         <button class="btn-secondary" @click="logout">Log out</button>
       </div>
     </header>
-    <main class="flex flex-1 flex-col">
-      <RouterView />
-    </main>
+    <div class="flex flex-1">
+      <AppSidebar v-if="auth.isAuthenticated" />
+      <main class="flex min-w-0 flex-1 flex-col">
+        <RouterView />
+      </main>
+    </div>
   </div>
 </template>

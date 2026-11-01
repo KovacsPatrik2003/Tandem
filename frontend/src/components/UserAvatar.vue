@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { UserRef } from '@/api'
+import { useProjectStore } from '@/stores/project'
 
 const props = defineProps<{ user: UserRef | null; size?: 'sm' | 'md' }>()
+const store = useProjectStore()
 
 const initials = computed(() =>
   (props.user?.displayName ?? '')
@@ -13,14 +15,7 @@ const initials = computed(() =>
     .join(''),
 )
 
-// Stable color per user so the two of you are easy to tell apart.
-const palette = ['bg-indigo-500', 'bg-pink-500', 'bg-teal-500', 'bg-amber-500', 'bg-violet-500']
-const color = computed(() => {
-  const id = props.user?.id ?? ''
-  let hash = 0
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return palette[hash % palette.length]
-})
+const color = computed(() => store.avatarColorOf(props.user?.id ?? ''))
 </script>
 
 <template>

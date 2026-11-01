@@ -10,6 +10,7 @@ import type {
   IssueSummary,
   Label,
   Project,
+  ThemePreference,
   UpdateIssueRequest,
   UserRef,
 } from './types'
@@ -24,6 +25,8 @@ export const authApi = {
   me: () => http.get<CurrentUser>('/auth/me'),
   changePassword: (currentPassword: string, newPassword: string) =>
     http.post<void>('/auth/change-password', { currentPassword, newPassword }),
+  updatePreferences: (theme: ThemePreference) =>
+    http.put<CurrentUser>('/auth/preferences', { theme }),
 }
 
 export const usersApi = {
@@ -45,8 +48,10 @@ export const labelsApi = {
 }
 
 export const issuesApi = {
-  list: (key: string, filter: IssueFilter = {}) =>
-    http.get<IssueSummary[]>(`/projects/${key}/issues`, { ...filter }),
+  /** Issues of every project, in board order. */
+  listAll: (filter: IssueFilter = {}) => http.get<IssueSummary[]>('/issues', { ...filter }),
+  /** What the board shows: every issue except Done ones completed long ago. */
+  listBoard: () => http.get<IssueSummary[]>('/issues', { hideOldDone: 'true' }),
   get: (key: string, number: number) => http.get<IssueDetail>(`/projects/${key}/issues/${number}`),
   create: (key: string, body: CreateIssueRequest) =>
     http.post<IssueDetail>(`/projects/${key}/issues`, body),

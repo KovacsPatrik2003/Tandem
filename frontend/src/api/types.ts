@@ -1,7 +1,12 @@
+export const THEME_PREFERENCES = ['System', 'Light', 'Dark'] as const
+/** The account's default theme; `System` follows the operating system. */
+export type ThemePreference = (typeof THEME_PREFERENCES)[number]
+
 export interface CurrentUser {
   id: string
   email: string
   displayName: string
+  theme: ThemePreference
 }
 
 export interface UserRef {
@@ -27,9 +32,17 @@ export interface Label {
 export const ISSUE_TYPES = ['Task', 'Bug', 'Story'] as const
 export type IssueType = (typeof ISSUE_TYPES)[number]
 
-/** Board columns, in display order. */
-export const ISSUE_STATUSES = ['Backlog', 'Todo', 'InProgress', 'Review', 'Done'] as const
+/** Workflow statuses, in display order. */
+export const ISSUE_STATUSES = ['Backlog', 'Todo', 'InProgress', 'CodeReview', 'Done'] as const
 export type IssueStatus = (typeof ISSUE_STATUSES)[number]
+
+/** Board columns, in display order; Backlog issues are listed on the backlog page only. */
+export const BOARD_STATUSES = [
+  'Todo',
+  'InProgress',
+  'CodeReview',
+  'Done',
+] as const satisfies readonly IssueStatus[]
 
 export const ISSUE_PRIORITIES = ['Low', 'Medium', 'High', 'Critical'] as const
 export type IssuePriority = (typeof ISSUE_PRIORITIES)[number]
@@ -38,7 +51,7 @@ export const STATUS_LABELS: Record<IssueStatus, string> = {
   Backlog: 'Backlog',
   Todo: 'To do',
   InProgress: 'In progress',
-  Review: 'Review',
+  CodeReview: 'Code review',
   Done: 'Done',
 }
 
@@ -46,6 +59,7 @@ export interface IssueSummary {
   id: number
   key: string
   number: number
+  projectKey: string
   title: string
   type: IssueType
   status: IssueStatus
@@ -94,6 +108,8 @@ export interface Comment {
 }
 
 export interface IssueFilter {
+  /** Project key. */
+  project?: string
   status?: IssueStatus
   type?: IssueType
   priority?: IssuePriority

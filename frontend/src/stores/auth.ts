@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { ApiError, authApi, type CurrentUser } from '@/api'
+import { ApiError, authApi, type CurrentUser, type ThemePreference } from '@/api'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<CurrentUser | null>(null)
@@ -29,10 +29,14 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
   }
 
+  async function updatePreferences(theme: ThemePreference) {
+    user.value = await authApi.updatePreferences(theme)
+  }
+
   /** Called when any API request returns 401 (expired session). */
   function clear() {
     user.value = null
   }
 
-  return { user, initialized, isAuthenticated, init, login, logout, clear }
+  return { user, initialized, isAuthenticated, init, login, logout, updatePreferences, clear }
 })

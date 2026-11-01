@@ -16,6 +16,8 @@ internal sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
 
         builder.HasIndex(i => new { i.ProjectId, i.Number }).IsUnique();
         builder.HasIndex(i => new { i.ProjectId, i.Status, i.Rank });
+        // Board columns span all projects.
+        builder.HasIndex(i => new { i.Status, i.Rank });
 
         builder.HasOne(i => i.Project).WithMany(p => p.Issues).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(i => i.Assignee).WithMany().HasForeignKey(i => i.AssigneeId).OnDelete(DeleteBehavior.SetNull);

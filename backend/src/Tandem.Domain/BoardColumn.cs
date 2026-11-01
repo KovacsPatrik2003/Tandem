@@ -2,6 +2,9 @@ namespace Tandem.Domain;
 
 public static class BoardColumn
 {
+    /// <summary>How long a Done issue stays on the board after it was completed.</summary>
+    public static readonly TimeSpan DoneRetention = TimeSpan.FromDays(14);
+
     /// <summary>
     /// Inserts <paramref name="issue"/> at <paramref name="position"/> into a column (given in rank order,
     /// may or may not already contain the issue) and renumbers every rank in the column densely from 0.

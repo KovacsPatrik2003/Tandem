@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Tandem.Api.Features.Comments;
 using Tandem.Api.Features.Issues;
 using Tandem.Api.Features.Labels;
 using Tandem.Api.Features.Users;
 using Tandem.Domain;
+using Tandem.Infrastructure;
 using Tandem.Tests.Infrastructure;
 
 namespace Tandem.Tests;
@@ -103,19 +106,22 @@ public sealed class IssueApiTests(TandemApiFactory factory)
     {
         var client = await factory.CreateAuthenticatedClientAsync();
         var project = await client.CreateProjectAsync();
-        var a = await client.CreateIssueAsync(project.Key, "A", "Review");
-        var b = await client.CreateIssueAsync(project.Key, "B", "Review");
+        var a = await client.CreateIssueAsync(project.Key, "A", "CodeReview");
+        var b = await client.CreateIssueAsync(project.Key, "B", "CodeReview");
         var moved = await client.CreateIssueAsync(project.Key, "Moved", "Todo");
+        // The column is shared with other projects, so aim right before B.
+        var position = (await client.GetJsonAsync<List<IssueSummaryDto>>("/api/issues?status=CodeReview"))
+            .FindIndex(i => i.Id == b.Id);
 
         var response = await client.PostAsJsonAsync(
-            $"/api/projects/{project.Key}/issues/{moved.Number}/move", new { status = "Review", position = 1 });
+            $"/api/projects/{project.Key}/issues/{moved.Number}/move", new { status = "CodeReview", position });
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var column = await client.GetJsonAsync<List<IssueSummaryDto>>($"/api/projects/{project.Key}/issues?status=Review");
+        var column = await client.GetJsonAsync<List<IssueSummaryDto>>($"/api/projects/{project.Key}/issues?status=CodeReview");
         Assert.Equal([a.Number, moved.Number, b.Number], column.Select(i => i.Number));
         var history = await client.GetJsonAsync<List<IssueHistoryDto>>(
             $"/api/projects/{project.Key}/issues/{moved.Number}/history");
-        Assert.Contains(history, h => h is { Field: "Status", OldValue: "Todo", NewValue: "Review" });
+        Assert.Contains(history, h => h is { Field: "Status", OldValue: "Todo", NewValue: "CodeReview" });
     }
 
     [Fact]
@@ -148,6 +154,94 @@ public sealed class IssueApiTests(TandemApiFactory factory)
     }
 
     [Fact]
+    public async Task All_issues_share_one_order_per_status_across_projects()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var first = await client.CreateProjectAsync();
+        var second = await client.CreateProjectAsync();
+        var a = await client.CreateIssueAsync(first.Key, "A", "CodeReview");
+        var b = await client.CreateIssueAsync(second.Key, "B", "CodeReview");
+        var c = await client.CreateIssueAsync(first.Key, "C", "CodeReview");
+        int[] mine = [a.Id, b.Id, c.Id];
+
+        // Other tests share the database, so only the relative order of these issues is checked.
+        Task<List<IssueSummaryDto>> Column() => client.GetJsonAsync<List<IssueSummaryDto>>("/api/issues?status=CodeReview");
+
+        var column = await Column();
+        Assert.Equal([a.Key, b.Key, c.Key], column.Where(i => mine.Contains(i.Id)).Select(i => i.Key));
+        Assert.Equal(second.Key, column.Single(i => i.Id == b.Id).ProjectKey);
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/projects/{first.Key}/issues/{c.Number}/move",
+            new { status = "CodeReview", position = column.FindIndex(i => i.Id == a.Id) });
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal([c.Key, a.Key, b.Key], (await Column()).Where(i => mine.Contains(i.Id)).Select(i => i.Key));
+    }
+
+    [Fact]
+    public async Task Board_hides_done_issues_completed_long_ago()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var project = await client.CreateProjectAsync();
+        var todo = await client.CreateIssueAsync(project.Key, "Todo");
+        var recent = await client.CreateIssueAsync(project.Key, "Recent", "Done");
+        var old = await client.CreateIssueAsync(project.Key, "Old", "Done");
+        await CompleteLongAgoAsync(old.Id);
+
+        async Task<int[]> Numbers(string query) =>
+            (await client.GetJsonAsync<List<IssueSummaryDto>>($"/api/issues?project={project.Key}&{query}"))
+            .Select(i => i.Number).Order().ToArray();
+
+        Assert.Equal([todo.Number, recent.Number], await Numbers("hideOldDone=true"));
+        Assert.Equal([todo.Number, recent.Number, old.Number], await Numbers("hideOldDone=false"));
+    }
+
+    [Fact]
+    public async Task Move_into_done_lands_among_the_issues_the_board_shows()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var project = await client.CreateProjectAsync();
+        var old = await client.CreateIssueAsync(project.Key, "Old", "Done");
+        var first = await client.CreateIssueAsync(project.Key, "First", "Done");
+        var second = await client.CreateIssueAsync(project.Key, "Second", "Done");
+        var moved = await client.CreateIssueAsync(project.Key, "Moved", "InProgress");
+        await CompleteLongAgoAsync(old.Id);
+        int[] mine = [old.Id, first.Id, second.Id, moved.Id];
+
+        Task<List<IssueSummaryDto>> Done(bool hideOld) =>
+            client.GetJsonAsync<List<IssueSummaryDto>>($"/api/issues?status=Done&hideOldDone={hideOld}");
+        // Dropped right before Second on the board, which does not show Old.
+        var position = (await Done(hideOld: true)).FindIndex(i => i.Id == second.Id);
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/projects/{project.Key}/issues/{moved.Number}/move", new { status = "Done", position });
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        // Other tests share the database, so only the relative order of these issues is checked.
+        Assert.Equal([first.Key, moved.Key, second.Key, old.Key],
+            (await Done(hideOld: false)).Where(i => mine.Contains(i.Id)).Select(i => i.Key));
+    }
+
+    [Fact]
+    public async Task All_issues_filter_by_project_and_issue_key()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync();
+        var first = await client.CreateProjectAsync();
+        var second = await client.CreateProjectAsync();
+        var a = await client.CreateIssueAsync(first.Key, $"Spec {first.Key}");
+        var b = await client.CreateIssueAsync(second.Key, $"Spec {first.Key}");
+
+        async Task<string[]> Search(string query) =>
+            (await client.GetJsonAsync<List<IssueSummaryDto>>($"/api/issues?{query}")).Select(i => i.Key).Order().ToArray();
+
+        Assert.Equal(new[] { a.Key, b.Key }.Order(), await Search($"q=Spec%20{first.Key}"));
+        Assert.Equal([b.Key], await Search($"project={second.Key.ToLowerInvariant()}"));
+        // Both issues are number 1; the key prefix picks the project.
+        Assert.Equal([a.Key], await Search($"q={first.Key}-{a.Number}"));
+    }
+
+    [Fact]
     public async Task Comments_are_added_and_listed_in_order()
     {
         var alice = await factory.CreateAuthenticatedClientAsync();
@@ -172,5 +266,14 @@ public sealed class IssueApiTests(TandemApiFactory factory)
         var project = await client.CreateProjectAsync();
 
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/projects/{project.Key}/issues/999")).StatusCode);
+    }
+
+    /// <summary>Backdates the issue's completion past the board's retention.</summary>
+    private async Task CompleteLongAgoAsync(int issueId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TandemDbContext>();
+        var longAgo = DateTimeOffset.UtcNow - BoardColumn.DoneRetention - TimeSpan.FromDays(1);
+        await db.Issues.Where(i => i.Id == issueId).ExecuteUpdateAsync(s => s.SetProperty(i => i.CompletedAt, longAgo));
     }
 }

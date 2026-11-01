@@ -66,6 +66,30 @@ public sealed class IssueTests
         Assert.Equal(IssueStatus.Done, issue.Status);
     }
 
+    [Fact]
+    public void MoveTo_stamps_CompletedAt_on_entering_Done_and_clears_it_on_leaving()
+    {
+        var issue = NewIssue();
+
+        issue.MoveTo(IssueStatus.Done, UserId, Now);
+        Assert.Equal(Now, issue.CompletedAt);
+
+        issue.MoveTo(IssueStatus.InProgress, UserId, Now.AddHours(1));
+        Assert.Null(issue.CompletedAt);
+    }
+
+    [Fact]
+    public void Update_stamps_CompletedAt_only_when_the_status_changes()
+    {
+        var issue = NewIssue();
+
+        issue.Update(EditOf(issue) with { Status = IssueStatus.Done }, UserId, Now);
+        Assert.Equal(Now, issue.CompletedAt);
+
+        issue.Update(EditOf(issue) with { Title = "Renamed" }, UserId, Now.AddDays(1));
+        Assert.Equal(Now, issue.CompletedAt);
+    }
+
     [Theory]
     [InlineData("TAN", true)]
     [InlineData("AB12", true)]

@@ -41,12 +41,12 @@ async function create() {
   errors.value = []
   saving.value = true
   try {
-    const project = await projectsApi.create({
+    await projectsApi.create({
       key: form.value.key,
       name: form.value.name,
       description: form.value.description || undefined,
     })
-    await router.push({ name: 'board', params: { projectKey: project.key } })
+    await router.push({ name: 'board' })
   } catch (e) {
     errors.value = e instanceof ApiError ? e.messages : ['Could not create the project.']
   } finally {
@@ -109,7 +109,7 @@ async function create() {
       <RouterLink
         v-for="project in projects"
         :key="project.id"
-        :to="{ name: 'board', params: { projectKey: project.key } }"
+        :to="{ name: 'backlog', query: { project: project.key } }"
         class="card block p-4 hover:border-indigo-400 dark:hover:border-indigo-500"
       >
         <div class="flex items-baseline gap-2">

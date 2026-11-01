@@ -1,20 +1,53 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { ISSUE_STATUSES, STATUS_LABELS, type IssueStatus, type IssueSummary } from '@/api'
+import { computed, onMounted, reactive, ref } from 'vue'
+import {
+  BOARD_STATUSES,
+  ISSUE_STATUSES,
+  STATUS_LABELS,
+  type IssueStatus,
+  type IssueSummary,
+} from '@/api'
 import { useBoardStore } from '@/stores/board'
+import { useProjectStore } from '@/stores/project'
+import { useProjectsStore } from '@/stores/projects'
 import IssueCard from '@/components/IssueCard.vue'
 import QuickCreateIssue from '@/components/QuickCreateIssue.vue'
 
-const props = defineProps<{ projectKey: string }>()
-
 const board = useBoardStore()
+const store = useProjectStore()
+const projects = useProjectsStore()
 const error = ref<string | null>(null)
 
-watch(
-  () => props.projectKey,
-  (key) => board.load(key.toUpperCase()),
-  { immediate: true },
-)
+onMounted(async () => {
+  try {
+    await Promise.all([board.load(), projects.load(), store.loadUsers()])
+  } catch {
+    error.value = 'Could not load the board.'
+  }
+})
+
+// --- filter (client-side: the board already holds every issue it shows) ---
+/** Project key and assignee user id (or `none`); empty means no restriction. */
+const filter = reactive({ project: '', assignee: '' })
+
+const hasFilter = computed(() => filter.project !== '' || filter.assignee !== '')
+
+function clearFilter() {
+  Object.assign(filter, { project: '', assignee: '' })
+}
+
+function matches(issue: IssueSummary) {
+  if (filter.project && issue.projectKey !== filter.project) return false
+  if (filter.assignee === 'none') return issue.assignee === null
+  return !filter.assignee || issue.assignee?.id === filter.assignee
+}
+
+/** The board's columns narrowed to the issues matching the filter. */
+const columns = computed(() => {
+  const visible = {} as Record<IssueStatus, IssueSummary[]>
+  for (const s of ISSUE_STATUSES) visible[s] = board.columns[s].filter(matches)
+  return visible
+})
 
 // --- drag & drop (native HTML5) ---
 const dragged = ref<IssueSummary | null>(null)
@@ -56,19 +89,34 @@ async function onDrop(status: IssueStatus) {
   const target = dropTarget.value
   onDragEnd()
   if (!issue || !target || target.status !== status) return
-  if (issue.status === status && board.columns[status].indexOf(issue) === target.position) return
+  const position = columnPosition(issue, status, target.position)
+  if (issue.status === status && board.columns[status].indexOf(issue) === position) return
 
   error.value = null
   try {
-    await board.move(issue, status, target.position)
+    await board.move(issue, status, position)
   } catch {
     error.value = 'Moving the issue failed; the board was reloaded.'
   }
 }
 
-/** Index of each card among the column's cards other than the dragged one. */
+/**
+ * Translates a drop index among the visible cards into an index among all the column's cards,
+ * so cards hidden by the filter keep their order: the issue lands right before the visible card
+ * it was dropped above, or right after the last visible one.
+ */
+function columnPosition(issue: IssueSummary, status: IssueStatus, visiblePosition: number) {
+  const others = board.columns[status].filter((i) => i.id !== issue.id)
+  const visible = others.filter(matches)
+  const before = visible[visiblePosition]
+  if (before) return others.indexOf(before)
+  const last = visible.at(-1)
+  return last ? others.indexOf(last) + 1 : others.length
+}
+
+/** Index of each visible card among the column's visible cards other than the dragged one. */
 function othersIndex(status: IssueStatus, issue: IssueSummary) {
-  return board.columns[status].filter((i) => i.id !== dragged.value?.id).indexOf(issue)
+  return columns.value[status].filter((i) => i.id !== dragged.value?.id).indexOf(issue)
 }
 
 function showMarker(status: IssueStatus, position: number) {
@@ -78,27 +126,42 @@ function showMarker(status: IssueStatus, position: number) {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
+    <div class="flex flex-wrap items-center gap-2 px-4 pt-4">
+      <h1 class="mr-2 text-lg font-semibold tracking-tight">Board</h1>
+      <select v-model="filter.project" class="input w-auto">
+        <option value="">All projects</option>
+        <option v-for="p in projects.projects" :key="p.id" :value="p.key">
+          {{ p.key }} · {{ p.name }}
+        </option>
+      </select>
+      <select v-model="filter.assignee" class="input w-auto">
+        <option value="">Any assignee</option>
+        <option value="none">Unassigned</option>
+        <option v-for="u in store.users" :key="u.id" :value="u.id">{{ u.displayName }}</option>
+      </select>
+      <button v-if="hasFilter" class="btn-secondary" @click="clearFilter">Clear</button>
+    </div>
     <p v-if="error" class="px-4 pt-3 text-sm text-red-600 dark:text-red-400">{{ error }}</p>
-    <div class="flex flex-1 gap-3 overflow-x-auto p-4">
+    <div class="flex flex-1 gap-4 overflow-x-auto p-4">
       <section
-        v-for="status in ISSUE_STATUSES"
+        v-for="status in BOARD_STATUSES"
         :key="status"
-        class="flex w-72 shrink-0 flex-col rounded-lg bg-slate-100 dark:bg-slate-900/60"
+        class="flex min-w-72 flex-1 basis-0 flex-col rounded-lg bg-slate-100 dark:bg-slate-900/60"
       >
         <header
           class="flex items-center gap-2 px-3 pt-3 pb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
         >
           {{ STATUS_LABELS[status] }}
           <span class="rounded-full bg-slate-200 px-1.5 dark:bg-slate-800">
-            {{ board.columns[status].length }}
+            {{ columns[status].length }}
           </span>
         </header>
         <div
-          class="flex min-h-16 flex-1 flex-col gap-2 px-2 pb-2"
+          class="flex min-h-16 flex-1 flex-col gap-3 px-3 pb-3"
           @dragover="onDragOver($event, status)"
           @drop.prevent="onDrop(status)"
         >
-          <template v-for="issue in board.columns[status]" :key="issue.id">
+          <template v-for="issue in columns[status]" :key="issue.id">
             <div
               v-if="issue.id !== dragged?.id && showMarker(status, othersIndex(status, issue))"
               class="h-1 rounded-full bg-indigo-500"
@@ -111,13 +174,11 @@ function showMarker(status: IssueStatus, position: number) {
               @dragstart="onDragStart($event, issue)"
               @dragend="onDragEnd"
             >
-              <IssueCard :issue="issue" :project-key="projectKey.toUpperCase()" />
+              <IssueCard :issue="issue" />
             </div>
           </template>
           <div
-            v-if="
-              showMarker(status, board.columns[status].filter((i) => i.id !== dragged?.id).length)
-            "
+            v-if="showMarker(status, columns[status].filter((i) => i.id !== dragged?.id).length)"
             class="h-1 rounded-full bg-indigo-500"
           />
           <QuickCreateIssue :status="status" />

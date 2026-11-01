@@ -20,8 +20,8 @@ public sealed class AuthTests(TandemApiFactory factory)
             new { email = TandemApiFactory.AliceEmail, password = TandemApiFactory.Password });
 
         response.EnsureSuccessStatusCode();
-        var me = await client.GetFromJsonAsync<CurrentUserDto>("/api/auth/me");
-        Assert.Equal("Alice", me!.DisplayName);
+        var me = await client.GetJsonAsync<CurrentUserDto>("/api/auth/me");
+        Assert.Equal("Alice", me.DisplayName);
     }
 
     [Fact]
@@ -103,6 +103,29 @@ public sealed class AuthTests(TandemApiFactory factory)
 
         var response = await client.PostAsJsonAsync("/api/auth/change-password",
             new { currentPassword = TandemApiFactory.Password, newPassword = "short" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Theme_preference_defaults_to_system_and_can_be_changed()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync(await CreateUserAsync());
+        Assert.Equal(ThemePreference.System, (await client.GetJsonAsync<CurrentUserDto>("/api/auth/me")).Theme);
+
+        var response = await client.PutAsJsonAsync("/api/auth/preferences", new { theme = "Dark" });
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(ThemePreference.Dark, (await response.ReadJsonAsync<CurrentUserDto>()).Theme);
+        Assert.Equal(ThemePreference.Dark, (await client.GetJsonAsync<CurrentUserDto>("/api/auth/me")).Theme);
+    }
+
+    [Fact]
+    public async Task Theme_preference_rejects_unknown_values()
+    {
+        var client = await factory.CreateAuthenticatedClientAsync(await CreateUserAsync());
+
+        var response = await client.PutAsJsonAsync("/api/auth/preferences", new { theme = "Purple" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

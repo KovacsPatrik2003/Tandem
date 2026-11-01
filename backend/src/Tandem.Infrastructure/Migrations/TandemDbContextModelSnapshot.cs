@@ -259,6 +259,10 @@ namespace Tandem.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("assignee_id");
 
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -328,6 +332,9 @@ namespace Tandem.Infrastructure.Migrations
                     b.HasIndex("ProjectId", "Number")
                         .IsUnique()
                         .HasDatabaseName("ix_issues_project_id_number");
+
+                    b.HasIndex("Status", "Rank")
+                        .HasDatabaseName("ix_issues_status_rank");
 
                     b.HasIndex("ProjectId", "Status", "Rank")
                         .HasDatabaseName("ix_issues_project_id_status_rank");
@@ -524,6 +531,12 @@ namespace Tandem.Infrastructure.Migrations
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text")
                         .HasColumnName("security_stamp");
+
+                    b.Property<string>("Theme")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("theme");
 
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean")

@@ -34,6 +34,9 @@ public class Issue
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>When the issue last moved into <see cref="IssueStatus.Done"/>; <c>null</c> while it is not done.</summary>
+    public DateTimeOffset? CompletedAt { get; set; }
+
     public ICollection<Label> Labels { get; set; } = [];
     public ICollection<Comment> Comments { get; set; } = [];
     public ICollection<IssueHistory> History { get; set; } = [];
@@ -73,7 +76,7 @@ public class Issue
         Title = edit.Title;
         Description = edit.Description;
         Type = edit.Type;
-        Status = edit.Status;
+        SetStatus(edit.Status, now);
         Priority = edit.Priority;
         Assignee = edit.Assignee;
         AssigneeId = edit.Assignee?.Id;
@@ -102,8 +105,15 @@ public class Issue
             Field = nameof(Status), OldValue = Status.ToString(), NewValue = status.ToString(),
             ChangedById = changedById, ChangedAt = now,
         });
-        Status = status;
+        SetStatus(status, now);
         UpdatedAt = now;
+    }
+
+    private void SetStatus(IssueStatus status, DateTimeOffset now)
+    {
+        if (status != Status)
+            CompletedAt = status == IssueStatus.Done ? now : null;
+        Status = status;
     }
 
     private static string? FormatLabels(IEnumerable<Label> labels)

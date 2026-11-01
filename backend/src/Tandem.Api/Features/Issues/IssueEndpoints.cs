@@ -21,17 +21,32 @@ public static class IssueEndpoints
         group.MapPut("/{number:int}", Update).Validate<UpdateIssueRequest>();
         group.MapPost("/{number:int}/move", Move).Validate<MoveIssueRequest>();
         group.MapGet("/{number:int}/history", History);
+
+        api.MapGet("/issues", ListAll).WithTags("Issues");
     }
 
     private static async Task<IResult> List(
-        string key, [AsParameters] IssueFilter filter, TandemDbContext db, CancellationToken ct)
+        string key, [AsParameters] IssueFilter filter, TandemDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var project = await db.FindProjectAsync(key, ct);
         if (project is null)
             return ProjectNotFound(key);
 
-        var query = db.Issues.Where(i => i.ProjectId == project.Id);
+        return await ListAsync(db.Issues.Where(i => i.ProjectId == project.Id), filter, clock, ct);
+    }
 
+    /// <summary>Issues of every project (optionally one, by key); the board and the backlog show them together.</summary>
+    private static Task<IResult> ListAll(
+        string? project, [AsParameters] IssueFilter filter, TandemDbContext db, TimeProvider clock, CancellationToken ct) =>
+        ListAsync(
+            string.IsNullOrWhiteSpace(project) ? db.Issues : db.Issues.Where(i => i.Project.Key == project.ToUpperInvariant()),
+            filter, clock, ct);
+
+    private static async Task<IResult> ListAsync(
+        IQueryable<Issue> query, IssueFilter filter, TimeProvider clock, CancellationToken ct)
+    {
+        if (filter.HideOldDone == true)
+            query = query.Where(ShownOnBoard(clock.GetUtcNow()));
         if (filter.Status is { } status)
             query = query.Where(i => i.Status == status);
         if (filter.Type is { } type)
@@ -51,16 +66,16 @@ public static class IssueEndpoints
         {
             var text = filter.Q.Trim();
             var pattern = $"%{EscapeLike(text)}%";
-            int? number = ParseNumber(text, project.Key);
+            var (numberKey, number) = ParseIssueRef(text);
             query = query.Where(i =>
-                i.Number == number
+                (i.Number == number && (numberKey == null || i.Project.Key == numberKey))
                 || EF.Functions.ILike(i.Title, pattern, @"\")
                 || EF.Functions.ILike(i.Description ?? "", pattern, @"\"));
         }
 
         var issues = await query
-            .OrderBy(i => i.Rank).ThenBy(i => i.Number)
-            .Select(ToSummary(project.Key))
+            .OrderBy(i => i.Rank).ThenBy(i => i.Id)
+            .Select(ToSummary())
             .ToListAsync(ct);
         return Results.Ok(issues);
     }
@@ -98,10 +113,11 @@ public static class IssueEndpoints
             Priority = request.Priority,
             Assignee = assignee,
             ReporterId = principal.GetUserId(),
-            Rank = await NextRankAsync(db, project.Id, status, ct),
+            Rank = await NextRankAsync(db, status, ct),
             DueDate = request.DueDate,
             CreatedAt = now,
             UpdatedAt = now,
+            CompletedAt = status == IssueStatus.Done ? now : null,
             Labels = labels,
         };
         db.Issues.Add(issue);
@@ -126,7 +142,7 @@ public static class IssueEndpoints
 
         // A status change through the form puts the issue at the bottom of its new column.
         if (request.Status != issue.Status)
-            issue.Rank = await NextRankAsync(db, issue.ProjectId, request.Status, ct);
+            issue.Rank = await NextRankAsync(db, request.Status, ct);
 
         var edit = new IssueEdit(
             request.Title.Trim(), NullIfBlank(request.Description), request.Type, request.Status, request.Priority,
@@ -145,12 +161,15 @@ public static class IssueEndpoints
         if (issue is null)
             return IssueNotFound(key, number);
 
+        var now = clock.GetUtcNow();
+        // Columns are shared by all projects: the board shows every project's issues in one order.
+        // The position counts only the cards the board shows, so the Done issues it hides go below them.
         var column = await db.Issues
-            .Where(i => i.ProjectId == issue.ProjectId && i.Status == request.Status && i.Id != issue.Id)
-            .OrderBy(i => i.Rank).ThenBy(i => i.Number)
+            .Where(i => i.Status == request.Status && i.Id != issue.Id)
+            .OrderByDescending(ShownOnBoard(now)).ThenBy(i => i.Rank).ThenBy(i => i.Id)
             .ToListAsync(ct);
 
-        issue.MoveTo(request.Status, principal.GetUserId(), clock.GetUtcNow());
+        issue.MoveTo(request.Status, principal.GetUserId(), now);
         BoardColumn.Place(column, issue, request.Position);
         await db.SaveChangesAsync(ct);
 
@@ -212,18 +231,26 @@ public static class IssueEndpoints
         return (assignee, labels, null);
     }
 
-    private static async Task<int> NextRankAsync(TandemDbContext db, int projectId, IssueStatus status, CancellationToken ct) =>
+    /// <summary>The bottom of a status column; ranks are shared by all projects.</summary>
+    private static async Task<int> NextRankAsync(TandemDbContext db, IssueStatus status, CancellationToken ct) =>
         (await db.Issues
-            .Where(i => i.ProjectId == projectId && i.Status == status)
+            .Where(i => i.Status == status)
             .MaxAsync(i => (int?)i.Rank, ct) ?? -1) + 1;
 
-    /// <summary>Accepts "12", "#12" or "TAN-12" as an issue number search.</summary>
-    private static int? ParseNumber(string text, string projectKey)
+    /// <summary>Whether the board shows the issue: Done issues drop off <see cref="BoardColumn.DoneRetention"/> after completion.</summary>
+    private static Expression<Func<Issue, bool>> ShownOnBoard(DateTimeOffset now)
     {
-        var candidate = text.StartsWith(projectKey + "-", StringComparison.OrdinalIgnoreCase)
-            ? text[(projectKey.Length + 1)..]
-            : text.TrimStart('#');
-        return int.TryParse(candidate, out var number) ? number : null;
+        var cutoff = now - BoardColumn.DoneRetention;
+        return i => i.Status != IssueStatus.Done || i.CompletedAt >= cutoff;
+    }
+
+    /// <summary>Accepts "12", "#12" or "TAN-12" as an issue number search; a key prefix also narrows the project.</summary>
+    private static (string? ProjectKey, int? Number) ParseIssueRef(string text)
+    {
+        var dash = text.LastIndexOf('-');
+        string? projectKey = dash > 0 ? text[..dash].ToUpperInvariant() : null;
+        var candidate = dash > 0 ? text[(dash + 1)..] : text.TrimStart('#');
+        return int.TryParse(candidate, out var number) ? (projectKey, number) : (null, null);
     }
 
     private static string EscapeLike(string text) =>
@@ -231,10 +258,11 @@ public static class IssueEndpoints
 
     private static string? NullIfBlank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
 
-    private static Expression<Func<Issue, IssueSummaryDto>> ToSummary(string projectKey) => i => new IssueSummaryDto(
+    private static Expression<Func<Issue, IssueSummaryDto>> ToSummary() => i => new IssueSummaryDto(
         i.Id,
-        Issue.FormatKey(projectKey, i.Number),
+        Issue.FormatKey(i.Project.Key, i.Number),
         i.Number,
+        i.Project.Key,
         i.Title,
         i.Type,
         i.Status,

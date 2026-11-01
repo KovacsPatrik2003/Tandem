@@ -1,30 +1,36 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import {
   issuesApi,
+  labelsApi,
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
   ISSUE_TYPES,
   STATUS_LABELS,
   type IssueFilter,
   type IssueSummary,
+  type Label,
 } from '@/api'
 import { useProjectStore } from '@/stores/project'
+import { useProjectsStore } from '@/stores/projects'
 import IssueTypeIcon from '@/components/IssueTypeIcon.vue'
 import PriorityIcon from '@/components/PriorityIcon.vue'
 import LabelChip from '@/components/LabelChip.vue'
+import ProjectFlag from '@/components/ProjectFlag.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
 import { formatDueDate, formatRelative, isOverdue } from '@/utils/format'
 
-const props = defineProps<{ projectKey: string }>()
-
+const route = useRoute()
 const store = useProjectStore()
+const projects = useProjectsStore()
 const issues = ref<IssueSummary[]>([])
+const labels = ref<Label[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 
 const filter = reactive<Required<{ [K in keyof IssueFilter]: IssueFilter[K] | '' }>>({
+  project: typeof route.query.project === 'string' ? route.query.project.toUpperCase() : '',
   q: '',
   status: '',
   type: '',
@@ -36,8 +42,41 @@ const filter = reactive<Required<{ [K in keyof IssueFilter]: IssueFilter[K] | ''
 const hasFilter = computed(() => Object.values(filter).some((v) => v !== ''))
 
 function clearFilter() {
-  Object.assign(filter, { q: '', status: '', type: '', priority: '', assignee: '', labelId: '' })
+  Object.assign(filter, {
+    project: '',
+    q: '',
+    status: '',
+    type: '',
+    priority: '',
+    assignee: '',
+    labelId: '',
+  })
 }
+
+onMounted(async () => {
+  try {
+    await Promise.all([projects.load(), store.loadUsers()])
+  } catch {
+    error.value = 'Could not load projects or users.'
+  }
+})
+
+// Labels belong to one project, so the label filter needs a project; declared before the
+// reload watcher so a project switch clears the label in the same reload.
+watch(
+  () => filter.project,
+  async (key) => {
+    filter.labelId = ''
+    labels.value = []
+    if (!key) return
+    try {
+      labels.value = await labelsApi.list(key)
+    } catch {
+      // The label filter just stays empty.
+    }
+  },
+  { immediate: true },
+)
 
 let requestId = 0
 async function load() {
@@ -48,7 +87,7 @@ async function load() {
     const query: IssueFilter = Object.fromEntries(
       Object.entries(filter).filter(([, value]) => value !== ''),
     )
-    const result = await issuesApi.list(props.projectKey.toUpperCase(), query)
+    const result = await issuesApi.listAll(query)
     // Ignore responses of superseded requests (fast typing).
     if (current !== requestId) return
     const statusOrder = (i: IssueSummary) => ISSUE_STATUSES.indexOf(i.status)
@@ -70,7 +109,7 @@ watch(
 )
 watch(
   () => [
-    props.projectKey,
+    filter.project,
     filter.status,
     filter.type,
     filter.priority,
@@ -84,6 +123,7 @@ watch(
 
 <template>
   <div class="space-y-4 p-4">
+    <h1 class="text-lg font-semibold tracking-tight">Backlog</h1>
     <div class="flex flex-wrap items-center gap-2">
       <input
         v-model="filter.q"
@@ -91,6 +131,12 @@ watch(
         type="search"
         placeholder="Search title, description or key…"
       />
+      <select v-model="filter.project" class="input w-auto">
+        <option value="">All projects</option>
+        <option v-for="p in projects.projects" :key="p.id" :value="p.key">
+          {{ p.key }} · {{ p.name }}
+        </option>
+      </select>
       <select v-model="filter.status" class="input w-auto">
         <option value="">All statuses</option>
         <option v-for="s in ISSUE_STATUSES" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
@@ -108,9 +154,14 @@ watch(
         <option value="">All priorities</option>
         <option v-for="p in ISSUE_PRIORITIES" :key="p" :value="p">{{ p }}</option>
       </select>
-      <select v-model="filter.labelId" class="input w-auto">
+      <select
+        v-model="filter.labelId"
+        class="input w-auto"
+        :disabled="!filter.project"
+        :title="filter.project ? undefined : 'Labels belong to a project: pick one first'"
+      >
         <option value="">All labels</option>
-        <option v-for="l in store.labels" :key="l.id" :value="l.id">{{ l.name }}</option>
+        <option v-for="l in labels" :key="l.id" :value="l.id">{{ l.name }}</option>
       </select>
       <button v-if="hasFilter" class="btn-secondary" @click="clearFilter">Clear</button>
     </div>
@@ -139,6 +190,7 @@ watch(
           >
             <td class="px-3 py-2 whitespace-nowrap">
               <span class="flex items-center gap-2">
+                <ProjectFlag :project-key="issue.projectKey" />
                 <IssueTypeIcon :type="issue.type" />
                 <PriorityIcon :priority="issue.priority" />
                 <span class="font-mono text-xs text-slate-500">{{ issue.key }}</span>
@@ -148,7 +200,7 @@ watch(
               <RouterLink
                 :to="{
                   name: 'issue',
-                  params: { projectKey: store.project?.key, number: issue.number },
+                  params: { projectKey: issue.projectKey, number: issue.number },
                 }"
                 class="hover:text-indigo-600 hover:underline dark:hover:text-indigo-400"
               >
