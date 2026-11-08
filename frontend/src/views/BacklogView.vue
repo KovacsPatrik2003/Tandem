@@ -41,6 +41,21 @@ const filter = reactive<Required<{ [K in keyof IssueFilter]: IssueFilter[K] | ''
 
 const hasFilter = computed(() => Object.values(filter).some((v) => v !== ''))
 
+/** `null` keeps the board order (status, then rank). */
+const numberSort = ref<'asc' | 'desc' | null>(null)
+
+function toggleNumberSort() {
+  numberSort.value = numberSort.value === null ? 'asc' : numberSort.value === 'asc' ? 'desc' : null
+}
+
+const sortedIssues = computed(() => {
+  if (numberSort.value === null) return issues.value
+  const direction = numberSort.value === 'asc' ? 1 : -1
+  return [...issues.value].sort(
+    (a, b) => direction * (a.number - b.number) || a.projectKey.localeCompare(b.projectKey),
+  )
+})
+
 function clearFilter() {
   Object.assign(filter, {
     project: '',
@@ -174,7 +189,24 @@ watch(
           class="border-b border-slate-200 text-left text-xs text-slate-500 uppercase dark:border-slate-800 dark:text-slate-400"
         >
           <tr>
-            <th class="px-3 py-2 font-medium">Key</th>
+            <th
+              class="px-3 py-2 font-medium"
+              :aria-sort="
+                numberSort === 'asc' ? 'ascending' : numberSort === 'desc' ? 'descending' : 'none'
+              "
+            >
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 uppercase hover:text-slate-700 dark:hover:text-slate-200"
+                title="Sort by issue number"
+                @click="toggleNumberSort"
+              >
+                Key
+                <span v-if="numberSort" aria-hidden="true">{{
+                  numberSort === 'asc' ? '↑' : '↓'
+                }}</span>
+              </button>
+            </th>
             <th class="px-3 py-2 font-medium">Title</th>
             <th class="px-3 py-2 font-medium">Status</th>
             <th class="px-3 py-2 font-medium">Assignee</th>
@@ -184,7 +216,7 @@ watch(
         </thead>
         <tbody :class="{ 'opacity-60': loading }">
           <tr
-            v-for="issue in issues"
+            v-for="issue in sortedIssues"
             :key="issue.id"
             class="border-b border-slate-100 last:border-0 hover:bg-slate-50 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
           >
