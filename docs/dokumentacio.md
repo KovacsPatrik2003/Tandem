@@ -89,7 +89,7 @@ A kötelező teszteket a `scripts/tests/` scriptjei futtatják a web belépési 
 | 02 | Skálázás | `docker service scale tandemswarm_api=3`, 30 kérés, vissza 2-re | PASS – 3/3 healthy, a 30 kérésből 10-10-10 jutott a három replikára |
 | 03 | Hibatűrés | 5 kérés/s bejelentkezett GET-terhelés alatt `docker kill`, `docker stop`, majd scale 1 → 2 | PASS – a Swarm 13 s, 11 s, illetve 17 s alatt állt vissza 2/2-re; 247 kérésből 0 hibás |
 | 04 | Perzisztencia | issue létrehozása, `docker service update --force tandemswarm_db`, visszaolvasás | PASS – új konténer, ugyanaz a `tandemswarm_db-data` volume, az issue megvan |
-| 05 | Külső elérés | a `https://tandem.kopa-app.com` címen `/healthz`, a felület és az API | PASS – HTTPS-en `ok`, a felület 200, az API 401-et ad a stack replikájának `x-served-by` fejlécével |
+| 05 | Külső elérés | a `https://tandem.kopa-app.com` címen `/healthz`, a felület és az API | PASS – HTTPS-en `ok`, a felület 200, az API 401-et ad a stack replikájának `x-served-by` fejlécével; kézzel: telefonon, mobilinternetről (5G, wifi nélkül) belépés és a board megnyitása |
 | 06 | Session-failover | belépés, a belépést kiszolgáló replika kilövése, utána 20 GET és 1 POST ugyanazzal a cookie-val | PASS – nincs 401 és nincs 5xx, a kéréseket a másik replika szolgálta ki |
 
 A hibatűrési tesztben a lecserélt taskok a `docker service ps` kimenetében `Failed` (kill), illetve `Shutdown` (stop, scale) állapotban, az újak `Running` állapotban látszanak. Az első tesztfuttatás feltárta, hogy egy replika kilövése után az nginx néhány kérésre 502/504-et adott, mert a halott replika címét még a DNS-gyorsítótárában tartotta; a service virtuális IP-jén keresztüli utolsó próbálkozás bevezetése óta a 06-os teszt ismételt futtatásai is hibamentesek.
@@ -99,6 +99,10 @@ A hibatűrési tesztben a lecserélt taskok a `docker service ps` kimenetében `
 ![A System oldal a tesztek futása közben: replikaváltások, 0 sikertelen kérés](evidence/ui-system-heartbeat-during-tests.jpg)
 
 A képernyőképek a MacBookon futó tesztsor közben készültek; a második egy végig bejelentkezett böngészőből: a szívverés a replikák kilövésekor átváltott a másik replikára, a sikertelen kérések száma 0 maradt.
+
+<img src="evidence/ui-05-external-mobile.jpg" alt="Külső elérés: a board telefonon, mobilinternetről (5G), a tandem.kopa-app.com címen" width="240">
+
+A harmadik képernyőkép a Raspberry Pi-n futó éles telepítésről készült, telefonról, mobilinternetes kapcsolaton keresztül, tehát a helyi hálózaton kívülről.
 
 # Nyilvános elérés
 
