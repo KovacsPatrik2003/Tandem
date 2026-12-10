@@ -49,8 +49,7 @@ Mindkét saját image többlépcsős (multi-stage) Dockerfile-ból készül:
 - **`tandem-api`** ([backend/Dockerfile](../backend/Dockerfile)): a `dotnet/sdk:10.0.405-alpine3.25` image-ben fordul, a futtató réteg a `dotnet/aspnet:10.0.16-alpine3.25`; nem root felhasználóval fut, `HEALTHCHECK`-kel és OCI címkékkel. A verziószám build argumentumként (`APP_VERSION`) kerül az assemblybe és a környezetbe.
 - **`tandem-web`** ([frontend/Dockerfile](../frontend/Dockerfile)): a frontend a `node:24.24.0-alpine3.25` image-ben buildel, a futtató réteg az `nginxinc/nginx-unprivileged:1.29.8-alpine3.23` (nem root, 8080-as port). Az nginx konfiguráció sablon, amelyet az image induláskor `envsubst`-tel tölt ki (`API_UPSTREAM`).
 
-Minden base image pontos patch-verzióra rögzített, az alkalmazás image-ek `1.0.0` jellegű vagy `sha-<commit>` tagot kapnak; `latest` tag sehol nincs. Az image-eket a GitHub Actions CI építi `linux/amd64` és `linux/arm64` platformra, és a GHCR-be (`ghcr.io/kovacspatrik2003/tandem-{api,web}`) publikálja; tartalékként a `scripts/build-push.sh` ugyanezt kézzel elvégzi. A CI egy friss runneren a frissen publikált image-ekből teljes Swarm-telepítést és tesztfuttatást is végez, ami a tiszta gépen való reprodukálhatóságot bizonyítja.
-
+Minden base image pontos patch-verzióra rögzített, az alkalmazás image-ek `1.0.0` jellegű vagy `sha-<commit>` tagot kapnak; `latest` tag sehol nincs. Az image-eket a GitHub Actions CI építi `linux/amd64` és `linux/arm64` platformra, és a GHCR-be (`ghcr.io/kovacspatrik2003/tandem-{api,web}`) publikálja; tartalékként a `scripts/build-push.sh` ugyanezt kézzel elvégzi.
 # Hálózat, adattárolás és biztonság
 
 - **Hálózat:** két overlay háló. Az `edge` a web és az API közös hálója; a `backend` `internal: true` beállítású, csak az API és az adatbázis tagja, így az adatbázisnak nincs útja a külvilág felé. Egyetlen port publikált: a `web` 8080-as portja az ingress routing meshen.
@@ -76,7 +75,7 @@ scripts/create-secrets.sh    # Docker secretek, a jelszavak egyszeri kiírása
 scripts/deploy.sh            # docker stack deploy -c stack.yml tandemswarm
 ```
 
-A `deploy.sh` betölti a `swarm.env` értékeit (stack neve, image-verzió, port, nyilvános URL), lefuttatja a `docker stack deploy --with-registry-auth --prune` parancsot, majd megvárja, amíg minden replika fut és healthy.
+A `deploy.sh` betölti a `swarm.env` értékeit (stack neve, image-verzió, port, nyilvános URL), lefuttatja a `docker stack deploy --with-registry-auth --prune` parancsot, majd megvárja, amíg minden replika fut és healthy, végül azt is, hogy a belépési ponton át az API válaszoljon (az nginx az API replikáit csak a következő DNS-lekérdezésnél, pár másodperccel később találja meg).
 
 Az éles telepítés egy Raspberry Pi 5-ön fut (Ubuntu 25.10, arm64, Docker 29.1.3), egy node-os swarmként, amely mellett a gépen más, Compose-szal futó alkalmazások is működnek. Mivel a hálózati interfésznek több IPv6-címe van, a swarm inicializálása a LAN IPv4-címmel történt (`ADVERTISE_ADDR=<ip> scripts/swarm-init.sh`). A korábban Compose-szal futó Tandem adatai `pg_dump`/`pg_restore` segítségével kerültek át az új stack adatbázisába (2 projekt, 112 issue, 11 komment, 2 felhasználó, egyezés ellenőrizve); a régi volume és a mentések biztonsági másolatként megmaradtak. A web service publikált portját futás közben nem érdemes módosítani: a Docker ingress terheléselosztója ilyenkor beragadhat, ezért portváltáskor a `web` service-t eltávolítás után újra kell telepíteni.
 
@@ -109,6 +108,7 @@ Az alkalmazás a <https://tandem.kopa-app.com> címen érhető el. A saját doma
 
 - Egyetlen node esetén nincs node-szintű magas rendelkezésre állás; a hibatűrési teszt konténerkiesést bizonyít.
 - Az adatbázis egy példányban fut; a kiesése alatt az adatkérések nem szolgálhatók ki (a session megmarad).
+- Az adatbázis újraindulása után minden API-replikán az első kérések, amelyek a kapcsolat-poolban maradt, már lezárt kapcsolatot kapják, `500`-as hibát adhatnak (`57P01`); utána a replika magától helyreáll. Az EF Core automatikus újrapróbálkozása nincs bekapcsolva.
 - A nyilvános URL csak addig él, amíg a swarm node és a Cloudflare Tunnel fut.
 - Linuxon a Swarm ingress csak IPv4-en továbbít: a `localhost` (`::1`) a publikált porton elfogadja a kapcsolatot, de nem válaszol, ezért a hoston a `127.0.0.1:8080` cím használandó.
 - A `POSTGRES_PASSWORD_FILE` csak a volume első inicializálásakor hat; a secret cseréje nem változtatja meg a meglévő adatbázis jelszavát.

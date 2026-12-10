@@ -115,14 +115,14 @@ scripts/tests/run-all.sh            # --no-external: a 05-ös (nyilvános domain
 | 05 | `05-external.sh` | a `https://tandem.kopa-app.com` (`PUBLIC_URL`) a stacket éri el: `/healthz`, UI, API 401 a stack replikájának `X-Served-By` fejlécével |
 | 06 | `06-session-failover.sh` | a loginolt replika kilövése után ugyanazzal a cookie-val 20 GET + 1 POST: nincs 401, nincs 5xx |
 
-A felületen végzett funkcionális teszt és a mobilinternetes elérés képernyőképei szintén a `docs/evidence/` mappába kerülnek. A CI a `master`-re pusholt image-ekkel egy friss runneren is végigcsinálja a `swarm-init → create-secrets → deploy → run-all.sh --no-external` sort.
-
+A felületen végzett funkcionális teszt és a mobilinternetes elérés képernyőképei szintén a `docs/evidence/` mappába kerülnek.
 Az alkalmazás saját tesztjei: `cd backend && dotnet test` (Testcontainers, Docker kell), frontend: `npm run lint`, `npm run type-check`, `npm run build-only`.
 
 ## Ismert korlátozások
 
 - Egy node-on nincs node-szintű magas rendelkezésre állás: a hibatűrési teszt konténer-, nem gépkiesést bizonyít.
 - Az adatbázis egy példányban fut, nincs replikálva; a kiesése alatt az API nem tud adatot kiszolgálni (a session viszont megmarad, mert a kulcsok az adatbázisban vannak).
+- Az adatbázis újraindulása után minden API-replika első néhány kérése, amely a poolban maradt, már lezárt kapcsolatot kap, `500`-as hibát adhat (`57P01: terminating connection due to administrator command`); utána a replika magától helyreáll. Automatikus újrapróbálkozás (`EnableRetryOnFailure`) nincs bekapcsolva.
 - A nyilvános URL csak addig él, amíg a swarm node és a Cloudflare Tunnel (`cloudflared`) fut.
 - Linuxon a Swarm ingress csak IPv4-en továbbít: a `localhost` (`::1`) a publikált porton elfogadja a kapcsolatot, de nem válaszol. A hoston ezért mindenhol `127.0.0.1:8080` szerepel.
 - A web service publikált portját futás közben nem érdemes módosítani, mert a Docker ingress terheléselosztója beragadhat; portváltáskor a `web` service-t el kell távolítani (`docker service rm tandemswarm_web`), majd újra telepíteni (`scripts/deploy.sh`).

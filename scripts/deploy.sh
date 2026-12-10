@@ -4,7 +4,7 @@
 #   TANDEM_VERSION=1.1.0 scripts/deploy.sh   # rolling update
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-require docker
+require docker curl
 load_env
 
 info "Deploying stack $STACK_NAME (version $TANDEM_VERSION, port $WEB_PORT)"
@@ -20,6 +20,18 @@ for service in db api web; do
   }
 done
 
+# Healthy replicas are not enough: nginx finds the API replicas only on its next DNS lookup of tasks.api, and
+# until then POST requests get 502. A POST (no VIP fallback) answered by the API proves the whole path works.
+info "Waiting for the API through the web entry point"
+for _ in $(seq 1 60); do
+  if curl -s -o /dev/null -D - --max-time 3 -X POST "http://127.0.0.1:$WEB_PORT/api/projects" | grep -qi '^x-served-by:'; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+[ "${ready:-0}" = 1 ] || die "http://127.0.0.1:$WEB_PORT does not reach the API"
+
 docker stack services "$STACK_NAME"
 info "Local URL:  http://127.0.0.1:$WEB_PORT"
-info "Public URL: $PUBLIC_URL (Cloudflare tunnel -> http://127.0.0.1:$WEB_PORT)"
+info "Public URL: $PUBLIC_URL (Cloudflare tunnel -> port $WEB_PORT)"
