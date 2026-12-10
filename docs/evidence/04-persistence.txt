@@ -1,0 +1,27 @@
+# Test 04 - persistence: data survives recreating the database container
+# 2026-12-09T20:20:09Z · stack tandemswarm · http://localhost:8080 · docker-desktop
+login as admin@example.com -> HTTP 200 (served by tandemswarm_api.2)
+  [ok]   login succeeds
+create project T3A816FB -> HTTP 201
+  [ok]   project created
+create issue 'Persistence test 5b0b00d8deee' -> HTTP 201, T3A816FB-1 (served by tandemswarm_api.1)
+  [ok]   issue created
+
+== Database container before
+$ docker ps --filter label=com.docker.swarm.service.name=tandemswarm_db --format {{.ID}} {{.Names}} {{.Status}}
+31ea9eca0f7b tandemswarm_db.1.ok87c33qiyd7u5krwnm3qoe7j Up 7 minutes (healthy)
+volume: tandemswarm_db-data
+
+== Recreate the database container
+$ docker service update --force --detach=false -q tandemswarm_db
+tandemswarm_db
+  [ok]   database back to 1/1
+$ docker ps --filter label=com.docker.swarm.service.name=tandemswarm_db --format {{.ID}} {{.Names}} {{.Status}}
+58b276bba031 tandemswarm_db.1.s5kk19xlpxnb5n2bm1gp5s6be Up 10 seconds (healthy)
+volume: tandemswarm_db-data
+  [ok]   a new container was created
+  [ok]   the same volume is mounted
+GET /api/projects/T3A816FB/issues/1 -> HTTP 200 (served by tandemswarm_api.2)
+  [ok]   the issue is still there
+
+RESULT: PASS

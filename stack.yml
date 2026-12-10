@@ -1,0 +1,139 @@
+# Tandem on Docker Swarm: db (PostgreSQL) <- api (.NET, 2 replicas) <- web (nginx + SPA, 2 replicas).
+# Deploy with scripts/deploy.sh (it loads swarm.env). Public HTTPS: a Cloudflare tunnel on the host points
+# the own domain (PUBLIC_URL) to the published web port.
+# Check the rendered file: docker stack config -c stack.yml
+# `docker stack deploy` ignores build, depends_on, container_name and restart, so none of them are used here:
+# start-up order is handled by the API (waits for the database) and nginx (re-resolves the API replicas).
+version: "3.8"
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-restart: &restart
+  condition: any
+  delay: 5s
+
+x-rolling: &rolling
+  parallelism: 1
+  delay: 10s
+  order: start-first
+  failure_action: rollback
+  monitor: 30s
+
+x-rollback: &rollback
+  parallelism: 1
+  order: start-first
+
+services:
+  db:
+    image: postgres:17.12-alpine3.25
+    environment:
+      POSTGRES_DB: tandem
+      POSTGRES_USER: tandem
+      # Read only when the volume is initialized for the first time.
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tandem -d tandem"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging: *logging
+    deploy:
+      replicas: 1
+      placement:
+        # The named volume is local to one node: the database must always come back on that node.
+        constraints: ["node.labels.tandemswarm.db == true"]
+      restart_policy: *restart
+      # Two PostgreSQL processes must never share one data directory.
+      update_config: { parallelism: 1, order: stop-first }
+      resources:
+        limits: { memory: 512M }
+
+  api:
+    image: ghcr.io/kovacspatrik2003/tandem-api:${TANDEM_VERSION:?set TANDEM_VERSION}
+    # Becomes e.g. tandemswarm_api.2: the same name as the task in `docker service ps`, returned in X-Served-By.
+    hostname: "{{.Service.Name}}.{{.Task.Slot}}"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      APPLY_MIGRATIONS: "true"
+      # No password here: it comes from the Database__Password secret file (see Program.cs, AddKeyPerFile).
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=tandem;Username=tandem;Gss Encryption Mode=Disable"
+      NODE_HOSTNAME: "{{.Node.Hostname}}"
+      Seed__Users__0__Email: admin@example.com
+      Seed__Users__0__DisplayName: Admin
+      Seed__Users__1__Email: oktato@example.com
+      Seed__Users__1__DisplayName: Oktató
+    secrets:
+      - { source: db_password, target: Database__Password }
+      - { source: seed_admin_password, target: Seed__Users__0__Password }
+      - { source: seed_oktato_password, target: Seed__Users__1__Password }
+    networks: [edge, backend]
+    # SIGTERM first: in-flight requests finish (HostOptions.ShutdownTimeout = 15 s) before SIGKILL.
+    stop_grace_period: 20s
+    healthcheck:
+      # Liveness only: a database restart must not make Swarm restart every API replica.
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/health/live || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
+    logging: *logging
+    deploy:
+      replicas: 2
+      restart_policy: *restart
+      update_config: *rolling
+      rollback_config: *rollback
+      resources:
+        limits: { cpus: "1.0", memory: 384M }
+
+  web:
+    image: ghcr.io/kovacspatrik2003/tandem-web:${TANDEM_VERSION:?set TANDEM_VERSION}
+    hostname: "{{.Service.Name}}.{{.Task.Slot}}"
+    environment:
+      # Every API replica's own address, so nginx can retry a failed request on another one.
+      API_UPSTREAM: "tasks.api:8080"
+    ports:
+      # The only published port (ingress routing mesh): db and api are reachable only inside the overlays.
+      - target: 8080
+        published: ${WEB_PORT:-8080}
+        protocol: tcp
+        mode: ingress
+    networks: [edge]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    logging: *logging
+    deploy:
+      replicas: 2
+      restart_policy: *restart
+      update_config: *rolling
+      rollback_config: *rollback
+      resources:
+        limits: { cpus: "0.5", memory: 64M }
+
+networks:
+  # web <-> api.
+  edge:
+    driver: overlay
+  # api <-> db; internal: no route to the outside world.
+  backend:
+    driver: overlay
+    internal: true
+
+volumes:
+  db-data:
+
+secrets:
+  # Created by scripts/create-secrets.sh; never stored in the repository.
+  db_password: { external: true }
+  seed_admin_password: { external: true }
+  seed_oktato_password: { external: true }

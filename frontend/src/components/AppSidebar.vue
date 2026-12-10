@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import { servedBy } from '@/api'
+import { useHeartbeatStore } from '@/stores/heartbeat'
 
 const items = [
   { label: 'Board', route: 'board', icon: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v6h-4z' },
@@ -14,7 +17,17 @@ const items = [
     route: 'account',
     icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0',
   },
+  {
+    label: 'System',
+    route: 'system',
+    icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
+  },
 ] as const
+
+const heartbeat = useHeartbeatStore()
+const version = computed(
+  () => heartbeat.latest?.version ?? import.meta.env.VITE_APP_VERSION ?? 'dev',
+)
 </script>
 
 <template>
@@ -45,5 +58,14 @@ const items = [
         <span class="hidden md:inline">{{ item.label }}</span>
       </RouterLink>
     </nav>
+    <RouterLink
+      :to="{ name: 'system' }"
+      class="mt-auto hidden space-y-0.5 border-t border-slate-200 px-3 pt-3 font-mono text-[11px] leading-4 text-slate-400 hover:text-slate-600 md:block dark:border-slate-800 dark:hover:text-slate-300"
+      title="Which replicas served the latest requests"
+    >
+      <div class="truncate">web: {{ servedBy.web || '–' }}</div>
+      <div class="truncate">api: {{ servedBy.api || '–' }}</div>
+      <div>v{{ version }}</div>
+    </RouterLink>
   </aside>
 </template>

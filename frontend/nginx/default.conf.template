@@ -1,0 +1,74 @@
+# Rendered at container start by the image's envsubst step into /etc/nginx/conf.d/default.conf.
+# Only defined environment variables are substituted (API_UPSTREAM, API_FALLBACK); nginx's own $variables stay.
+
+# Docker's embedded DNS. Short TTL so replicas that start or stop are picked up within seconds.
+resolver 127.0.0.11 valid=2s ipv6=off;
+
+# Swarm: tasks.api resolves to every API replica's own IP (not the service VIP), so a request that fails
+# on one replica can be retried on another. Plain compose sets API_UPSTREAM=api:8080.
+upstream api_backend {
+    zone api_backend 64k;
+    server ${API_UPSTREAM} resolve;
+}
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    server_tokens off;
+    client_max_body_size 5m;
+
+    include /etc/nginx/snippets/security-headers.conf;
+
+    # The service VIP (Swarm IPVS): Swarm drops a dead replica from it at once.
+    set $api_vip ${API_FALLBACK};
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        include /etc/nginx/snippets/api-proxy.conf;
+        proxy_pass http://api_backend;
+
+        # Failover: a killed replica never answers the connect. GETs (and anything not yet sent) move on to
+        # the next replica; a non-idempotent request already sent is never repeated.
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 3;
+        proxy_next_upstream_timeout 10s;
+
+        # nginx's own 502/504 (the replicas it tried all failed, e.g. while it still holds a dead replica's
+        # address for up to `valid`): one more attempt through the service VIP. API responses are not affected
+        # (proxy_intercept_errors is off).
+        error_page 502 504 = @api_via_vip;
+    }
+
+    location @api_via_vip {
+        include /etc/nginx/snippets/security-headers.conf;
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 502;
+        }
+        include /etc/nginx/snippets/api-proxy.conf;
+        proxy_pass http://$api_vip;
+    }
+
+    # Hashed build output can be cached forever.
+    location /assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, immutable" always;
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    # SPA fallback: every unknown path is served by the Vue router.
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -2,7 +2,7 @@ name: tandem
 
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine3.25
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
@@ -17,7 +17,7 @@ services:
       retries: 10
 
   api:
-    image: ${IMAGE_PREFIX:-ghcr.io/kovacspatrik2003}/tandem-api:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/kovacspatrik2003}/tandem-api:${IMAGE_TAG:-local}
     build:
       context: ./backend
       target: runtime
@@ -43,11 +43,14 @@ services:
       start_period: 20s
 
   web:
-    image: ${IMAGE_PREFIX:-ghcr.io/kovacspatrik2003}/tandem-web:${IMAGE_TAG:-latest}
+    image: ${IMAGE_PREFIX:-ghcr.io/kovacspatrik2003}/tandem-web:${IMAGE_TAG:-local}
     build:
       context: ./frontend
       target: runtime
     restart: unless-stopped
+    environment:
+      # No Swarm task DNS (tasks.api) outside a stack: proxy to the service name.
+      API_UPSTREAM: api:8080
     depends_on:
       api:
         condition: service_healthy

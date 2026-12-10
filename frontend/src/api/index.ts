@@ -10,13 +10,19 @@ import type {
   IssueSummary,
   Label,
   Project,
+  SystemInfo,
   ThemePreference,
   UpdateIssueRequest,
   UserRef,
 } from './types'
 
 export { ApiError } from './client'
+export { servedBy } from './servedBy'
 export * from './types'
+
+export const systemApi = {
+  info: () => http.get<SystemInfo>('/system/info'),
+}
 
 export const authApi = {
   login: (email: string, password: string) =>

@@ -1,6 +1,9 @@
 # Environment
 .env
 !.env.example
+swarm.env
+# Intermediate of docs/build-pdf.mjs
+docs/dokumentacio.html
 
 # .NET
 bin/

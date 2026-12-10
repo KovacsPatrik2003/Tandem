@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [master]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -50,7 +51,7 @@ jobs:
 
   images:
     name: Publish ${{ matrix.image }}
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     permissions:
@@ -77,8 +78,10 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          # v1.2.3 tag -> 1.2.3, every build -> sha-xxxxxxx; no floating latest tag.
+          flavor: latest=false
           tags: |
-            type=raw,value=latest
+            type=semver,pattern={{version}}
             type=sha
       - uses: docker/build-push-action@v6
         with:
@@ -86,7 +89,54 @@ jobs:
           target: runtime
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: APP_VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  swarm-e2e:
+    name: Swarm end-to-end
+    needs: [images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      STACK_NAME: tandemswarm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Init single-node swarm
+        run: scripts/swarm-init.sh
+      - name: Create random secrets
+        run: |
+          # Throwaway values for this runner only; masked in the log.
+          for name in DB_PASSWORD ADMIN_PASSWORD OKTATO_PASSWORD; do
+            value="Ci-$(openssl rand -hex 12)-1!"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - run: scripts/create-secrets.sh
+      - name: Deploy the freshly published images
+        run: TANDEM_VERSION="sha-${GITHUB_SHA::7}" scripts/deploy.sh
+      - name: Run tests 01-04 and 06
+        run: |
+          TANDEM_TEST_EMAIL=admin@example.com TANDEM_TEST_PASSWORD="$ADMIN_PASSWORD" \
+            scripts/tests/run-all.sh --no-external
+      - name: Diagnostics
+        if: failure()
+        run: |
+          docker stack ps "$STACK_NAME" --no-trunc
+          for service in $(docker stack services -q "$STACK_NAME"); do
+            docker service logs --tail 100 "$service"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swarm-evidence
+          path: docs/evidence/

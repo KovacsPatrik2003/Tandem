@@ -32,6 +32,11 @@ const router = createRouter({
       component: () => import('@/views/AccountView.vue'),
     },
     {
+      path: '/system',
+      name: 'system',
+      component: () => import('@/views/SystemView.vue'),
+    },
+    {
       path: '/p/:projectKey',
       component: () => import('@/views/ProjectLayout.vue'),
       props: true,

@@ -1,0 +1,35 @@
+# Test 01 - functional: create and read back data through the web service
+# 2026-12-09T20:18:52Z · stack tandemswarm · http://localhost:8080 · docker-desktop
+
+== Stack
+$ docker stack services tandemswarm
+ID             NAME              MODE         REPLICAS   IMAGE                                             PORTS
+ms4l7npwd783   tandemswarm_api   replicated   2/2        ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   
+ylr7c2gt9ryz   tandemswarm_db    replicated   1/1        postgres:17.12-alpine3.25                         
+i8q4v2saah8t   tandemswarm_web   replicated   2/2        ghcr.io/kovacspatrik2003/tandem-web:1.0.0-local   *:8080->8080/tcp
+
+== Login
+login as admin@example.com -> HTTP 200 (served by tandemswarm_api.2)
+  [ok]   login succeeds
+
+== Create project T59F3F36 and issue
+create project T59F3F36 -> HTTP 201
+  [ok]   project created
+create issue 'Functional test issue 20:18:52' -> HTTP 201, T59F3F36-1 (served by tandemswarm_api.1)
+  [ok]   issue created
+
+== Read back
+GET /api/projects/T59F3F36/issues/1 -> HTTP 200 (served by tandemswarm_api.1)
+{
+  "key": "T59F3F36-1",
+  "number": 1,
+  "title": "Functional test issue 20:18:52",
+  "status": "Todo",
+  "type": "Task",
+  "priority": "Medium"
+}
+  [ok]   issue is returned
+  [ok]   title matches
+  [ok]   issue appears in the issue list (backlog)
+
+RESULT: PASS

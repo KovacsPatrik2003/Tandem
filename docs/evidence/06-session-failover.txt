@@ -1,0 +1,49 @@
+# Test 06 - the session survives killing the API replica that issued it
+# 2026-12-09T20:20:24Z · stack tandemswarm · http://localhost:8080 · docker-desktop
+  [ok]   API starts at 2/2
+login as admin@example.com -> HTTP 200 (served by tandemswarm_api.2)
+  [ok]   login succeeds
+login served by tandemswarm_api.2 (container ef79613a57f1)
+  [ok]   the serving container is found
+
+== Kill tandemswarm_api.2
+$ docker kill ef79613a57f1
+ef79613a57f1
+
+== 20 GETs and 1 POST with the same cookie
+GET  /projects -> 200 (tandemswarm_api.1)
+GET  /system/info -> 200 (tandemswarm_api.1)
+GET  /auth/me -> 200 (tandemswarm_api.1)
+GET  /projects -> 200 (tandemswarm_api.1)
+GET  /system/info -> 200 (tandemswarm_api.1)
+GET  /auth/me -> 200 (tandemswarm_api.1)
+GET  /projects -> 200 (tandemswarm_api.1)
+GET  /system/info -> 200 (tandemswarm_api.1)
+GET  /auth/me -> 200 (tandemswarm_api.1)
+GET  /projects -> 200 (tandemswarm_api.1)
+GET  /system/info -> 200 (tandemswarm_api.1)
+GET  /auth/me -> 200 (tandemswarm_api.1)
+GET  /projects -> 200 (tandemswarm_api.1)
+GET  /system/info -> 200 (tandemswarm_api.1)
+GET  /auth/me -> 200 (tandemswarm_api.1)
+GET  /projects -> 200 (tandemswarm_api.1)
+GET  /system/info -> 200 (tandemswarm_api.1)
+GET  /auth/me -> 200 (tandemswarm_api.1)
+GET  /projects -> 200 (tandemswarm_api.1)
+GET  /system/info -> 200 (tandemswarm_api.1)
+POST /projects -> 201 (tandemswarm_api.1)
+  [ok]   no 401 (still logged in)
+  [ok]   no 5xx / network error
+  [ok]   every request succeeded
+  [ok]   answers came from another replica
+
+== Swarm replaces the killed task
+  [ok]   API back to 2/2
+$ docker service ps tandemswarm_api
+ID             NAME                    IMAGE                                             NODE             DESIRED STATE   CURRENT STATE                    ERROR                         PORTS
+hygczz7fb2pq   tandemswarm_api.1       ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 52 seconds ago                                         
+oqqyjcowswf7    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Complete about a minute ago                                    
+f2drr5l9f5m8    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago        "task: non-zero exit (137)"   
+qxumt037044s    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago        "task: non-zero exit (137)"   
+
+RESULT: PASS

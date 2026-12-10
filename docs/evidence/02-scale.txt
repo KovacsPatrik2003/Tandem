@@ -1,0 +1,31 @@
+# Test 02 - scaling the stateless API service from 2 to 3 replicas
+# 2026-12-09T20:18:52Z · stack tandemswarm · http://localhost:8080 · docker-desktop
+login as admin@example.com -> HTTP 200 (served by tandemswarm_api.2)
+  [ok]   login succeeds
+
+== Scale up
+$ docker service scale --detach=true tandemswarm_api=3
+tandemswarm_api scaled to 3
+  [ok]   3/3 replicas running and healthy
+$ docker service ps tandemswarm_api --filter desired-state=running
+ID             NAME                IMAGE                                             NODE             DESIRED STATE   CURRENT STATE            ERROR     PORTS
+f2drr5l9f5m8   tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 14 seconds ago             
+znzvcfty68fe   tandemswarm_api.2   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 25 seconds ago             
+lysgaplzkqjk   tandemswarm_api.3   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 1 second ago               
+
+== 30 requests through the web entry point
+  10 tandemswarm_api.1
+  10 tandemswarm_api.2
+  10 tandemswarm_api.3
+  [ok]   every request succeeded
+  [ok]   3 different API replicas answered
+
+== Scale back
+$ docker service scale --detach=true tandemswarm_api=2
+tandemswarm_api scaled to 2
+  [ok]   back to 2/2
+$ docker service ls --filter name=tandemswarm_api
+ID             NAME              MODE         REPLICAS   IMAGE                                             PORTS
+ms4l7npwd783   tandemswarm_api   replicated   2/2        ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   
+
+RESULT: PASS

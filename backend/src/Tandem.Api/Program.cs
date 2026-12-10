@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using FluentValidation;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Scalar.AspNetCore;
 using Serilog;
@@ -10,11 +11,18 @@ using Tandem.Api.Features.Comments;
 using Tandem.Api.Features.Issues;
 using Tandem.Api.Features.Labels;
 using Tandem.Api.Features.Projects;
+using Tandem.Api.Features.SystemInfo;
 using Tandem.Api.Features.Users;
 using Tandem.Infrastructure;
 using Tandem.Infrastructure.Seeding;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Docker secrets: every file is one setting, its name the key ("Database__Password" -> Database:Password).
+builder.Configuration.AddKeyPerFile(builder.Configuration["SECRETS_PATH"] ?? "/run/secrets", optional: true);
+
+// On SIGTERM keep serving in-flight requests while the proxy already routes new ones to other replicas.
+builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(15));
 
 builder.Services.AddSerilog((services, config) => config
     .ReadFrom.Configuration(builder.Configuration)
@@ -49,6 +57,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddAuthorization();
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ServerInstance>();
 builder.Services.AddProblemDetails();
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -63,10 +72,10 @@ if (app.Configuration.GetValue<bool>("APPLY_MIGRATIONS"))
 {
     await using var scope = app.Services.CreateAsyncScope();
     var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
-    await initializer.MigrateAsync();
-    await initializer.SeedUsersAsync();
+    await initializer.InitializeAsync();
 }
 
+app.UseServedByHeader();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSerilogRequestLogging(options =>
@@ -85,6 +94,9 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 
+// Liveness for the orchestrator: no dependencies, so a database restart never restarts every API replica.
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+// Readiness: includes the database.
 app.MapHealthChecks("/health");
 
 var api = app.MapGroup("/api").RequireAuthorization();
@@ -94,6 +106,7 @@ api.MapProjectEndpoints();
 api.MapLabelEndpoints();
 api.MapIssueEndpoints();
 api.MapCommentEndpoints();
+api.MapSystemEndpoints();
 
 app.Run();
 

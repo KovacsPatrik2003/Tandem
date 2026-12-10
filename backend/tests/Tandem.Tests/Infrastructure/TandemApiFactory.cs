@@ -12,9 +12,11 @@ public sealed class TandemApiFactory : WebApplicationFactory<Program>, IAsyncLif
     public const string AliceEmail = "alice@test.local";
     public const string BobEmail = "bob@test.local";
 
-    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17.12-alpine3.25").Build();
 
     public async Task InitializeAsync() => await _db.StartAsync();
+
+    public string ConnectionString => _db.GetConnectionString();
 
     public new async Task DisposeAsync()
     {

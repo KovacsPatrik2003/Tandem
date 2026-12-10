@@ -140,3 +140,12 @@ export interface UpdateIssueRequest {
   dueDate: string | null
   labelIds: number[]
 }
+
+/** Which API replica answered (`GET /api/system/info`). */
+export interface SystemInfo {
+  instance: string
+  node: string | null
+  version: string
+  startedAt: string
+  databaseReachable: boolean
+}

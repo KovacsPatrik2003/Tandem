@@ -4,8 +4,10 @@ import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTheme } from '@/composables/useTheme'
 import AppSidebar from '@/components/AppSidebar.vue'
+import { useHeartbeatStore } from '@/stores/heartbeat'
 
 const auth = useAuthStore()
+const heartbeat = useHeartbeatStore()
 const router = useRouter()
 const { theme, applyDefault, toggle } = useTheme()
 
@@ -15,6 +17,12 @@ watch(
   (user) => {
     if (user) applyDefault(user.theme)
   },
+  { immediate: true },
+)
+
+watch(
+  () => auth.isAuthenticated,
+  (authenticated) => (authenticated ? heartbeat.start() : heartbeat.stop()),
   { immediate: true },
 )
 

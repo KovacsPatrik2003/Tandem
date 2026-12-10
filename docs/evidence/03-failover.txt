@@ -1,0 +1,80 @@
+# Test 03 - fault tolerance: API container killed / stopped / scaled down under load
+# 2026-12-09T20:19:11Z · stack tandemswarm · http://localhost:8080 · docker-desktop
+login as admin@example.com -> HTTP 200 (served by tandemswarm_api.1)
+  [ok]   login succeeds
+  [ok]   API starts at 2/2
+
+== docker-kill
+$ docker kill e38ce97b9949
+e38ce97b9949
+back to 2/2 after 12 s
+$ docker service ps tandemswarm_api
+ID             NAME                    IMAGE                                             NODE             DESIRED STATE   CURRENT STATE               ERROR                         PORTS
+oqqyjcowswf7   tandemswarm_api.1       ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 3 seconds ago                                     
+f2drr5l9f5m8    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed 14 seconds ago       "task: non-zero exit (137)"   
+qxumt037044s    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed 53 seconds ago       "task: non-zero exit (137)"   
+7garkm3xau96    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago   "task: non-zero exit (137)"   
+u9btjedwpcbu    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago   "task: non-zero exit (137)"   
+znzvcfty68fe   tandemswarm_api.2       ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 54 seconds ago                                    
+requests: 65, non-200: 0
+answers per API replica:
+  12 tandemswarm_api.1
+  53 tandemswarm_api.2
+  [ok]   docker-kill: 0 failed requests
+  [ok]   docker-kill: service back to 2/2
+
+== docker-stop
+$ docker stop 13d6a4bb8b82
+13d6a4bb8b82
+back to 2/2 after 11 s
+$ docker service ps tandemswarm_api
+ID             NAME                    IMAGE                                             NODE             DESIRED STATE   CURRENT STATE                ERROR                         PORTS
+hygczz7fb2pq   tandemswarm_api.1       ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 3 seconds ago                                      
+oqqyjcowswf7    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Complete 14 seconds ago                                    
+f2drr5l9f5m8    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed 31 seconds ago        "task: non-zero exit (137)"   
+qxumt037044s    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago    "task: non-zero exit (137)"   
+7garkm3xau96    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago    "task: non-zero exit (137)"   
+znzvcfty68fe   tandemswarm_api.2       ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running about a minute ago                                 
+requests: 66, non-200: 0
+answers per API replica:
+  12 tandemswarm_api.1
+  54 tandemswarm_api.2
+  [ok]   docker-stop: 0 failed requests
+  [ok]   docker-stop: service back to 2/2
+
+== scale-to-1
+$ docker service scale --detach=true tandemswarm_api=1
+tandemswarm_api scaled to 1
+$ docker service scale --detach=true tandemswarm_api=2
+tandemswarm_api scaled to 2
+back to 2/2 after 17 s
+$ docker service ps tandemswarm_api
+ID             NAME                    IMAGE                                             NODE             DESIRED STATE   CURRENT STATE               ERROR                         PORTS
+hygczz7fb2pq   tandemswarm_api.1       ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 26 seconds ago                                    
+oqqyjcowswf7    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Complete 36 seconds ago                                   
+f2drr5l9f5m8    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed 54 seconds ago       "task: non-zero exit (137)"   
+qxumt037044s    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago   "task: non-zero exit (137)"   
+7garkm3xau96    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago   "task: non-zero exit (137)"   
+o76n4ow0j75s   tandemswarm_api.2       ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 3 seconds ago                                     
+requests: 95, non-200: 0
+answers per API replica:
+  80 tandemswarm_api.1
+  15 tandemswarm_api.2
+  [ok]   scale-to-1: 0 failed requests
+  [ok]   scale-to-1: service back to 2/2
+
+== Task history (replaced tasks are Failed / Shutdown)
+$ docker service ps tandemswarm_api --format {{.Name}} {{.CurrentState}} {{.DesiredState}} {{.Error}}
+tandemswarm_api.1 Running 26 seconds ago Running 
+tandemswarm_api.1 Complete 36 seconds ago Shutdown 
+tandemswarm_api.1 Failed 54 seconds ago Shutdown "task: non-zero exit (137)"
+tandemswarm_api.1 Failed about a minute ago Shutdown "task: non-zero exit (137)"
+tandemswarm_api.1 Failed about a minute ago Shutdown "task: non-zero exit (137)"
+tandemswarm_api.2 Running 3 seconds ago Running 
+tandemswarm_api.2 Failed about a minute ago Shutdown "task: non-zero exit (137)"
+tandemswarm_api.2 Failed 2 minutes ago Shutdown "task: non-zero exit (137)"
+tandemswarm_api.2 Failed 4 minutes ago Shutdown "task: non-zero exit (137)"
+tandemswarm_api.2 Failed 4 minutes ago Shutdown "task: non-zero exit (137)"
+  [ok]   a replaced task is listed as Failed or Shutdown
+
+RESULT: PASS
