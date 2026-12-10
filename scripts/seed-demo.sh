@@ -6,7 +6,7 @@ set -euo pipefail
 require curl jq
 load_env
 
-base="${BASE_URL:-http://localhost:$WEB_PORT}"
+base="${BASE_URL:-http://127.0.0.1:$WEB_PORT}"
 : "${TANDEM_TEST_EMAIL:?set TANDEM_TEST_EMAIL}" "${TANDEM_TEST_PASSWORD:?set TANDEM_TEST_PASSWORD}"
 jar="$(mktemp)"
 trap 'rm -f "$jar"' EXIT

@@ -6,7 +6,7 @@
 require docker curl jq
 load_env
 
-BASE_URL="${BASE_URL:-http://localhost:$WEB_PORT}"
+BASE_URL="${BASE_URL:-http://127.0.0.1:$WEB_PORT}"
 API_SERVICE="${STACK_NAME}_api"
 WEB_SERVICE="${STACK_NAME}_web"
 DB_SERVICE="${STACK_NAME}_db"

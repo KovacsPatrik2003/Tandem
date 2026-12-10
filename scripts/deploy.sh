@@ -21,5 +21,5 @@ for service in db api web; do
 done
 
 docker stack services "$STACK_NAME"
-info "Local URL:  http://localhost:$WEB_PORT"
-info "Public URL: $PUBLIC_URL (Cloudflare tunnel -> http://localhost:$WEB_PORT)"
+info "Local URL:  http://127.0.0.1:$WEB_PORT"
+info "Public URL: $PUBLIC_URL (Cloudflare tunnel -> http://127.0.0.1:$WEB_PORT)"

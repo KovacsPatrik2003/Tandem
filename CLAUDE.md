@@ -59,6 +59,7 @@ scripts/teardown.sh [--volumes]
 - Secrets are files under `/run/secrets`; the API reads them with `AddKeyPerFile` (file name = config key, e.g. `Database__Password`, added to the password-less `ConnectionStrings:Default` by `BuildConnectionString`).
 - Multi-replica rules: start-up work (migrate, seed, data protection key) only in `DatabaseInitializer.InitializeAsync` under the advisory lock; no in-memory state; migrations must stay backward compatible (start-first rolling updates run old and new API side by side). Do not enable `EnableRetryOnFailure` (conflicts with the issue-creation transaction).
 - Health: `/health/live` (no dependencies) is the container healthcheck; `/health` includes the database. Every API response carries `X-Served-By`, every nginx response `X-Served-By-Web`.
+- On the host use `127.0.0.1:<WEB_PORT>`, never `localhost`: on Linux the Swarm ingress forwards IPv4 only, and `::1` is accepted by dockerd but hangs.
 - Images: base images pinned to exact patch versions; app images tagged `1.2.3` (from `v*` git tags) or `sha-xxxxxxx`, never `latest`. Stack files must not use `build`, `depends_on`, `container_name`, `restart`; validate with `docker stack config -c stack.yml`.
 - Scripts must run on macOS bash 3.2 (no associative arrays, `mapfile`, `${var,,}`; guard empty arrays under `set -u`).
 

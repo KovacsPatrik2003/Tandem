@@ -21,7 +21,7 @@ A Swarm-bemutatóhoz az alkalmazás egy **System** oldalt is kapott: megmutatja,
 ```mermaid
 flowchart LR
     user["Böngésző / mobil"] -- "HTTPS: tandem.kopa-app.com" --> cf["Cloudflare Tunnel<br/>(cloudflared, a stacken kívül)"]
-    cf -- "localhost:8080" --> web
+    cf -- "127.0.0.1:8080" --> web
     host["Böngésző a hoston"] -- ":8080 (ingress)" --> web
     subgraph stack["Swarm stack: tandemswarm"]
         web["web ×2<br/>nginx + Vue SPA"]
@@ -80,7 +80,7 @@ A `deploy.sh` betölti a `swarm.env` értékeit (stack neve, image-verzió, port
 
 # Tesztek és eredmények
 
-A kötelező teszteket a `scripts/tests/` scriptjei futtatják a web belépési ponton (`http://localhost:8080`) keresztül, bejelentkezett felhasználóval. Minden script a teljes kimenetét (parancsok, válaszok, `RESULT: PASS/FAIL`) a `docs/evidence/` mappába írja; az alábbi eredmények egy MacBookon (Docker Desktop, egy node-os swarm) futott teljes tesztsorból származnak.
+A kötelező teszteket a `scripts/tests/` scriptjei futtatják a web belépési ponton (`http://127.0.0.1:8080`) keresztül, bejelentkezett felhasználóval. Minden script a teljes kimenetét (parancsok, válaszok, `RESULT: PASS/FAIL`) a `docs/evidence/` mappába írja; az alábbi eredmények egy MacBookon (Docker Desktop, egy node-os swarm) futott teljes tesztsorból származnak.
 
 | # | Teszt | Lépések | Eredmény |
 |---|---|---|---|
@@ -108,6 +108,7 @@ Az alkalmazás a <https://tandem.kopa-app.com> címen érhető el. A saját doma
 - Egyetlen node esetén nincs node-szintű magas rendelkezésre állás; a hibatűrési teszt konténerkiesést bizonyít.
 - Az adatbázis egy példányban fut; a kiesése alatt az adatkérések nem szolgálhatók ki (a session megmarad).
 - A nyilvános URL csak addig él, amíg a swarm node és a Cloudflare Tunnel fut.
+- Linuxon a Swarm ingress csak IPv4-en továbbít: a `localhost` (`::1`) a publikált porton elfogadja a kapcsolatot, de nem válaszol, ezért a hoston a `127.0.0.1:8080` cím használandó.
 - A `POSTGRES_PASSWORD_FILE` csak a volume első inicializálásakor hat; a secret cseréje nem változtatja meg a meglévő adatbázis jelszavát.
 - Egy replika kilövésének pillanatában már elküldött írás (POST/PUT) hibát adhat; az nginx csak a biztonságosan megismételhető kéréseket küldi újra.
 - A CLI-s skálázást a következő `deploy.sh` visszaállítja a `stack.yml` szerinti replikaszámra.
