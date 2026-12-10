@@ -1,0 +1,19 @@
+# Test 05 - public HTTPS access through https://tandem.kopa-app.com
+# 2026-12-10T20:10:40Z · stack tandemswarm · http://127.0.0.1:8080 · raspberry-pi5
+
+== Health (nginx of the stack answers "ok")
+GET https://tandem.kopa-app.com/healthz -> 200 "ok"
+  [ok]   /healthz answers ok over HTTPS
+
+== SPA
+GET https://tandem.kopa-app.com/ -> 200
+  [ok]   the UI is served
+
+== API without login
+HTTP/2 401 
+x-served-by: tandemswarm_api.2
+x-served-by-web: tandemswarm_web.2
+  [ok]   the API answers 401 without a session
+  [ok]   answered by a replica of stack tandemswarm
+
+RESULT: PASS

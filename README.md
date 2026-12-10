@@ -87,7 +87,7 @@ Egyéb műveletek:
 
 ## Nyilvános URL
 
-Az alkalmazás a <https://tandem.kopa-app.com> címen érhető el. A saját domaint egy Cloudflare Tunnel (ingyenes csomag) köti a swarm node-hoz: a `cloudflared` kimenő kapcsolatot nyit a Cloudflare felé, és a domainre érkező kéréseket a stack publikált portjára (`http://127.0.0.1:8080`, ingress routing mesh) továbbítja. Így nem kell portot nyitni a routeren, a node NAT mögött is lehet, a TLS-t a Cloudflare adja, és az URL állandó. A tunnel beállítása (token, hostname → szolgáltatás) a Cloudflare felületén van, nem része a repónak.
+Az alkalmazás a <https://tandem.kopa-app.com> címen érhető el. A saját domaint egy Cloudflare Tunnel (ingyenes csomag) köti a swarm node-hoz: a `cloudflared` kimenő kapcsolatot nyit a Cloudflare felé, és a domainre érkező kéréseket a stack publikált portjára (ingress routing mesh) továbbítja. A tunnel célja a hostra telepített `cloudflared` esetén `http://127.0.0.1:8080`; az éles Pi-n a `cloudflared` konténerként fut egy saját bridge hálón, onnan a host portja a háló átjáróján érhető el (`http://172.19.0.1:8080`). Így nem kell portot nyitni a routeren, a node NAT mögött is lehet, a TLS-t a Cloudflare adja, és az URL állandó. A tunnel beállítása (token, hostname → szolgáltatás) a Cloudflare felületén van, nem része a repónak.
 
 Ellenőrzés: a válaszban a stack replikáinak fejlécei látszanak.
 
@@ -124,7 +124,8 @@ Az alkalmazás saját tesztjei: `cd backend && dotnet test` (Testcontainers, Doc
 - Egy node-on nincs node-szintű magas rendelkezésre állás: a hibatűrési teszt konténer-, nem gépkiesést bizonyít.
 - Az adatbázis egy példányban fut, nincs replikálva; a kiesése alatt az API nem tud adatot kiszolgálni (a session viszont megmarad, mert a kulcsok az adatbázisban vannak).
 - A nyilvános URL csak addig él, amíg a swarm node és a Cloudflare Tunnel (`cloudflared`) fut.
-- Linuxon a Swarm ingress csak IPv4-en továbbít: a `localhost` (`::1`) a publikált porton elfogadja a kapcsolatot, de nem válaszol. A hoston ezért mindenhol `127.0.0.1:8080` szerepel (tesztek, tunnel célja).
+- Linuxon a Swarm ingress csak IPv4-en továbbít: a `localhost` (`::1`) a publikált porton elfogadja a kapcsolatot, de nem válaszol. A hoston ezért mindenhol `127.0.0.1:8080` szerepel.
+- A web service publikált portját futás közben nem érdemes módosítani, mert a Docker ingress terheléselosztója beragadhat; portváltáskor a `web` service-t el kell távolítani (`docker service rm tandemswarm_web`), majd újra telepíteni (`scripts/deploy.sh`).
 - A `POSTGRES_PASSWORD_FILE` csak a volume első inicializálásakor hat: a `db_password` secret cseréje nem változtatja meg a meglévő adatbázis jelszavát.
 - A GET-kéréseket az nginx a másik replikára irányítja, de egy kilövés pillanatában már elküldött írás (POST/PUT) hibát adhat; az újrapróbálás már a másik replikára megy.
 - A CLI-vel végzett skálázás (`docker service scale`) eltér a `stack.yml`-től; a következő `deploy.sh` visszaállítja a fájlban megadott replikaszámot.

@@ -1,29 +1,29 @@
 # Test 01 - functional: create and read back data through the web service
-# 2026-12-09T20:18:52Z · stack tandemswarm · http://localhost:8080 · docker-desktop
+# 2026-12-10T20:09:03Z · stack tandemswarm · http://127.0.0.1:8080 · raspberry-pi5
 
 == Stack
 $ docker stack services tandemswarm
 ID             NAME              MODE         REPLICAS   IMAGE                                             PORTS
-ms4l7npwd783   tandemswarm_api   replicated   2/2        ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   
-ylr7c2gt9ryz   tandemswarm_db    replicated   1/1        postgres:17.12-alpine3.25                         
-i8q4v2saah8t   tandemswarm_web   replicated   2/2        ghcr.io/kovacspatrik2003/tandem-web:1.0.0-local   *:8080->8080/tcp
+jr4n5acxnzz6   tandemswarm_api   replicated   2/2        ghcr.io/kovacspatrik2003/tandem-api:sha-6021c8e   
+hnl7wohmzkd0   tandemswarm_db    replicated   1/1        postgres:17.12-alpine3.25                         
+xugd1qxmrrbe   tandemswarm_web   replicated   2/2        ghcr.io/kovacspatrik2003/tandem-web:sha-6021c8e   *:8080->8080/tcp
 
 == Login
 login as admin@example.com -> HTTP 200 (served by tandemswarm_api.2)
   [ok]   login succeeds
 
-== Create project T59F3F36 and issue
-create project T59F3F36 -> HTTP 201
+== Create project TEED4C56 and issue
+create project TEED4C56 -> HTTP 201
   [ok]   project created
-create issue 'Functional test issue 20:18:52' -> HTTP 201, T59F3F36-1 (served by tandemswarm_api.1)
+create issue 'Functional test issue 20:09:04' -> HTTP 201, TEED4C56-1 (served by tandemswarm_api.1)
   [ok]   issue created
 
 == Read back
-GET /api/projects/T59F3F36/issues/1 -> HTTP 200 (served by tandemswarm_api.1)
+GET /api/projects/TEED4C56/issues/1 -> HTTP 200 (served by tandemswarm_api.2)
 {
-  "key": "T59F3F36-1",
+  "key": "TEED4C56-1",
   "number": 1,
-  "title": "Functional test issue 20:18:52",
+  "title": "Functional test issue 20:09:04",
   "status": "Todo",
   "type": "Task",
   "priority": "Medium"

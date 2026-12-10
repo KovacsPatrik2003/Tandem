@@ -1,14 +1,14 @@
 # Test 06 - the session survives killing the API replica that issued it
-# 2026-12-09T20:20:24Z · stack tandemswarm · http://localhost:8080 · docker-desktop
+# 2026-12-10T20:10:41Z · stack tandemswarm · http://127.0.0.1:8080 · raspberry-pi5
   [ok]   API starts at 2/2
 login as admin@example.com -> HTTP 200 (served by tandemswarm_api.2)
   [ok]   login succeeds
-login served by tandemswarm_api.2 (container ef79613a57f1)
+login served by tandemswarm_api.2 (container c26a2aeb71ec)
   [ok]   the serving container is found
 
 == Kill tandemswarm_api.2
-$ docker kill ef79613a57f1
-ef79613a57f1
+$ docker kill c26a2aeb71ec
+c26a2aeb71ec
 
 == 20 GETs and 1 POST with the same cookie
 GET  /projects -> 200 (tandemswarm_api.1)
@@ -40,10 +40,10 @@ POST /projects -> 201 (tandemswarm_api.1)
 == Swarm replaces the killed task
   [ok]   API back to 2/2
 $ docker service ps tandemswarm_api
-ID             NAME                    IMAGE                                             NODE             DESIRED STATE   CURRENT STATE                    ERROR                         PORTS
-hygczz7fb2pq   tandemswarm_api.1       ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Running         Running 52 seconds ago                                         
-oqqyjcowswf7    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Complete about a minute ago                                    
-f2drr5l9f5m8    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago        "task: non-zero exit (137)"   
-qxumt037044s    \_ tandemswarm_api.1   ghcr.io/kovacspatrik2003/tandem-api:1.0.0-local   docker-desktop   Shutdown        Failed about a minute ago        "task: non-zero exit (137)"   
+ID             NAME                    IMAGE                                             NODE            DESIRED STATE   CURRENT STATE                    ERROR                         PORTS
+lvdue0a93ihj   tandemswarm_api.1       ghcr.io/kovacspatrik2003/tandem-api:sha-6021c8e   raspberry-pi5   Running         Running 40 minutes ago                                         
+sw5l5ollum2q   tandemswarm_api.2       ghcr.io/kovacspatrik2003/tandem-api:sha-6021c8e   raspberry-pi5   Running         Running less than a second ago                                 
+jz1mma64rfvt    \_ tandemswarm_api.2   ghcr.io/kovacspatrik2003/tandem-api:sha-6021c8e   raspberry-pi5   Shutdown        Failed 10 seconds ago            "task: non-zero exit (137)"   
+c1w0n25udl7t    \_ tandemswarm_api.2   ghcr.io/kovacspatrik2003/tandem-api:sha-6021c8e   raspberry-pi5   Shutdown        Complete about a minute ago                                    
 
 RESULT: PASS

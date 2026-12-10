@@ -21,7 +21,7 @@ A Swarm-bemutatóhoz az alkalmazás egy **System** oldalt is kapott: megmutatja,
 ```mermaid
 flowchart LR
     user["Böngésző / mobil"] -- "HTTPS: tandem.kopa-app.com" --> cf["Cloudflare Tunnel<br/>(cloudflared, a stacken kívül)"]
-    cf -- "127.0.0.1:8080" --> web
+    cf -- "a node 8080-as portja" --> web
     host["Böngésző a hoston"] -- ":8080 (ingress)" --> web
     subgraph stack["Swarm stack: tandemswarm"]
         web["web ×2<br/>nginx + Vue SPA"]
@@ -78,17 +78,19 @@ scripts/deploy.sh            # docker stack deploy -c stack.yml tandemswarm
 
 A `deploy.sh` betölti a `swarm.env` értékeit (stack neve, image-verzió, port, nyilvános URL), lefuttatja a `docker stack deploy --with-registry-auth --prune` parancsot, majd megvárja, amíg minden replika fut és healthy.
 
+Az éles telepítés egy Raspberry Pi 5-ön fut (Ubuntu 25.10, arm64, Docker 29.1.3), egy node-os swarmként, amely mellett a gépen más, Compose-szal futó alkalmazások is működnek. Mivel a hálózati interfésznek több IPv6-címe van, a swarm inicializálása a LAN IPv4-címmel történt (`ADVERTISE_ADDR=<ip> scripts/swarm-init.sh`). A korábban Compose-szal futó Tandem adatai `pg_dump`/`pg_restore` segítségével kerültek át az új stack adatbázisába (2 projekt, 112 issue, 11 komment, 2 felhasználó, egyezés ellenőrizve); a régi volume és a mentések biztonsági másolatként megmaradtak. A web service publikált portját futás közben nem érdemes módosítani: a Docker ingress terheléselosztója ilyenkor beragadhat, ezért portváltáskor a `web` service-t eltávolítás után újra kell telepíteni.
+
 # Tesztek és eredmények
 
-A kötelező teszteket a `scripts/tests/` scriptjei futtatják a web belépési ponton (`http://127.0.0.1:8080`) keresztül, bejelentkezett felhasználóval. Minden script a teljes kimenetét (parancsok, válaszok, `RESULT: PASS/FAIL`) a `docs/evidence/` mappába írja; az alábbi eredmények egy MacBookon (Docker Desktop, egy node-os swarm) futott teljes tesztsorból származnak.
+A kötelező teszteket a `scripts/tests/` scriptjei futtatják a web belépési ponton (`http://127.0.0.1:8080`) keresztül, bejelentkezett felhasználóval. Minden script a teljes kimenetét (parancsok, válaszok, `RESULT: PASS/FAIL`) a `docs/evidence/` mappába írja; az alábbi eredmények az éles telepítésen, a Raspberry Pi-n futott teljes tesztsorból származnak (2026. 12. 10.). Ugyanez a tesztsor korábban egy MacBookon (Docker Desktop) is hibátlanul lefutott.
 
 | # | Teszt | Lépések | Eredmény |
 |---|---|---|---|
 | 01 | Funkcionális | script: belépés, projekt és issue létrehozása, visszaolvasás; kézzel: projekt és issue létrehozása a webes felületen, oldalfrissítés | PASS – az issue visszajön, a felületen frissítés után is látszik |
 | 02 | Skálázás | `docker service scale tandemswarm_api=3`, 30 kérés, vissza 2-re | PASS – 3/3 healthy, a 30 kérésből 10-10-10 jutott a három replikára |
-| 03 | Hibatűrés | 5 kérés/s bejelentkezett GET-terhelés alatt `docker kill`, `docker stop`, majd scale 1 → 2 | PASS – a Swarm 12 s, 11 s, illetve 17 s alatt állt vissza 2/2-re; 226 kérésből 0 hibás |
+| 03 | Hibatűrés | 5 kérés/s bejelentkezett GET-terhelés alatt `docker kill`, `docker stop`, majd scale 1 → 2 | PASS – a Swarm 13 s, 11 s, illetve 17 s alatt állt vissza 2/2-re; 247 kérésből 0 hibás |
 | 04 | Perzisztencia | issue létrehozása, `docker service update --force tandemswarm_db`, visszaolvasás | PASS – új konténer, ugyanaz a `tandemswarm_db-data` volume, az issue megvan |
-| 05 | Külső elérés | a `https://tandem.kopa-app.com` címen `/healthz`, a felület és az API | a végleges telepítés után futtatandó; elvárt: HTTPS-en `ok`, a felület 200, az API 401 a stack replikájának `x-served-by` fejlécével |
+| 05 | Külső elérés | a `https://tandem.kopa-app.com` címen `/healthz`, a felület és az API | PASS – HTTPS-en `ok`, a felület 200, az API 401-et ad a stack replikájának `x-served-by` fejlécével |
 | 06 | Session-failover | belépés, a belépést kiszolgáló replika kilövése, utána 20 GET és 1 POST ugyanazzal a cookie-val | PASS – nincs 401 és nincs 5xx, a kéréseket a másik replika szolgálta ki |
 
 A hibatűrési tesztben a lecserélt taskok a `docker service ps` kimenetében `Failed` (kill), illetve `Shutdown` (stop, scale) állapotban, az újak `Running` állapotban látszanak. Az első tesztfuttatás feltárta, hogy egy replika kilövése után az nginx néhány kérésre 502/504-et adott, mert a halott replika címét még a DNS-gyorsítótárában tartotta; a service virtuális IP-jén keresztüli utolsó próbálkozás bevezetése óta a 06-os teszt ismételt futtatásai is hibamentesek.
@@ -97,11 +99,11 @@ A hibatűrési tesztben a lecserélt taskok a `docker service ps` kimenetében `
 
 ![A System oldal a tesztek futása közben: replikaváltások, 0 sikertelen kérés](evidence/ui-system-heartbeat-during-tests.jpg)
 
-A képernyőkép a tesztsor futása közben készült egy közben végig bejelentkezett böngészőből: a szívverés a replikák kilövésekor átváltott a másik replikára, a sikertelen kérések száma 0 maradt.
+A képernyőképek a MacBookon futó tesztsor közben készültek; a második egy végig bejelentkezett böngészőből: a szívverés a replikák kilövésekor átváltott a másik replikára, a sikertelen kérések száma 0 maradt.
 
 # Nyilvános elérés
 
-Az alkalmazás a <https://tandem.kopa-app.com> címen érhető el. A saját domaint egy ingyenes Cloudflare Tunnel köti a swarm node-hoz: a `cloudflared` kimenő kapcsolatot nyit a Cloudflare felé, és a domainre érkező kéréseket a stack publikált 8080-as portjára (ingress routing mesh) továbbítja. A tunnel csak kimenő kapcsolatot használ, ezért NAT mögötti gépen (pl. Raspberry Pi) is működik, nem kell portot nyitni, a TLS-tanúsítványt a Cloudflare adja, és az URL állandó. A tunnel beállítása a Cloudflare felületén történik, nem része a repónak. A bemutató után a nyilvános elérés a tunnel leállításával szüntethető meg.
+Az alkalmazás a <https://tandem.kopa-app.com> címen érhető el. A saját domaint egy ingyenes Cloudflare Tunnel köti a swarm node-hoz: a `cloudflared` kimenő kapcsolatot nyit a Cloudflare felé, és a domainre érkező kéréseket a stack publikált 8080-as portjára (ingress routing mesh) továbbítja. A Pi-n a `cloudflared` egy külön Compose-projektben, konténerként fut egy saját bridge hálón; a konténerből a host publikált portja a háló átjáróján érhető el, ezért a tunnel célja `http://172.19.0.1:8080` (a hostra telepített `cloudflared` esetén `http://127.0.0.1:8080`). A tunnel csak kimenő kapcsolatot használ, ezért NAT mögötti gépen (pl. Raspberry Pi) is működik, nem kell portot nyitni, a TLS-tanúsítványt a Cloudflare adja, és az URL állandó. A tunnel beállítása a Cloudflare felületén történik, nem része a repónak. A bemutató után a nyilvános elérés a tunnel leállításával szüntethető meg.
 
 # Ismert korlátozások
 
